@@ -1,5 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 // =========================================================================
 // Lightweight zero-dependency DOM + localStorage harness for Node tests
@@ -215,6 +217,25 @@ describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         localStorage.clear();
         await a.store({ key: 'notes' }).add({ item: { title: 'only-a' } });
         assert.equal((await b.store({ key: 'notes' }).get()).length, 0);
+    });
+
+    it('auto-registers mw.store on global mw when loaded as browser scripts', async () => {
+        const sandbox = {
+            console,
+            Node: MockNode,
+            document: globalThis.document,
+            localStorage: new MockStorage()
+        };
+        sandbox.window = sandbox;
+        sandbox.globalThis = sandbox;
+        vm.runInNewContext(readFileSync(new URL('./mw.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./mw.store.js', import.meta.url), 'utf8'), sandbox);
+
+        assert.equal(typeof sandbox.mw.store, 'function');
+        assert.equal(typeof sandbox.mw.store.configure, 'function');
+        const row = await sandbox.mw.store({ key: 'demo' }).add({ item: { title: 'browser-ok' } });
+        assert.equal(row.id, 1);
+        assert.equal((await sandbox.mw.store({ key: 'demo' }).get({ id: 1 })).title, 'browser-ok');
     });
 });
 

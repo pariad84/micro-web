@@ -823,7 +823,6 @@
     if (isCommonJS) {
         module.exports = defaultInstance;
     } else {
-        const target = global.mw = global.mw || {};
-        Object.assign(target, defaultInstance);
+        global.mw = defaultInstance;
     }
 })(typeof globalThis !== 'undefined' ? globalThis : window);

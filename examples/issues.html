@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web v1.0 — Mini Issue Tracker (Core + mw.store)</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --ink: #111827;
+            --muted: #6b7280;
+            --line: #e5e7eb;
+            --accent: #3b5bdb;
+            --accent-soft: #eef2ff;
+            --green: #0ca678;
+            --green-soft: #e6fcf5;
+            --amber: #e67700;
+            --amber-soft: #fff4e6;
+            --rose: #e03131;
+            --rose-soft: #fff5f5;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.45;
+            padding: 24px 16px 56px;
+        }
+        .wrap { max-width: 1180px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .title-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+        .pill.store { background: var(--green-soft); color: var(--green); }
+        .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        button {
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            cursor: pointer;
+            transition: background .15s, border-color .15s;
+        }
+        button:hover { background: var(--bg); }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.primary:hover { background: #2f4bc4; }
+        button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+        button.danger { color: var(--rose); border-color: #ffc9c9; background: var(--rose-soft); }
+        button.danger:hover { background: #ffe3e3; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .hidden { display: none !important; }
+
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        @media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 15px 17px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+        }
+        .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+        .kpi-val { font-size: 21px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+        .toolbar input[type="text"],
+        .toolbar select {
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 13px;
+            background: var(--card);
+            color: var(--ink);
+        }
+        .toolbar input[type="text"] { flex: 1; min-width: 190px; }
+
+        .bulk-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            border-radius: 10px;
+            background: var(--accent-soft);
+            border: 1px solid #c5d1ff;
+            font-size: 13px;
+        }
+        .bulk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+        /* Kanban board */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            align-items: start;
+        }
+        @media (max-width: 840px) { .board { grid-template-columns: 1fr; } }
+        .col {
+            background: #f8f9fc;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 12px;
+            min-height: 220px;
+        }
+        .col-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding: 0 2px;
+        }
+        .col-head h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+        .col-dot { width: 9px; height: 9px; border-radius: 50%; }
+        .col-count {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--muted);
+            background: var(--card);
+            border: 1px solid var(--line);
+            padding: 1px 8px;
+            border-radius: 999px;
+        }
+        .col-list { display: flex; flex-direction: column; gap: 9px; }
+        .issue-card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+        }
+        .issue-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+        .issue-id { font-size: 11px; font-weight: 700; color: var(--muted); }
+        .issue-title { font-size: 14px; font-weight: 700; margin-top: 2px; }
+        .issue-desc { font-size: 12px; color: var(--muted); }
+        .issue-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--muted);
+            padding-top: 6px;
+            border-top: 1px solid var(--line);
+        }
+        .issue-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        .move-btns { display: flex; gap: 4px; }
+        .move-btns button { padding: 3px 7px; font-size: 11px; }
+
+        /* Table view */
+        .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--card); }
+        th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        th { background: #f9fafb; font-size: 12px; font-weight: 700; color: var(--muted); }
+        tr.selected td { background: #f5f7ff; }
+        tbody tr:hover td { background: #fafafa; }
+        .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .prio-high { background: var(--rose-soft); color: var(--rose); }
+        .prio-medium { background: var(--amber-soft); color: var(--amber); }
+        .prio-low { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+        .st-todo { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+        .st-doing { background: var(--accent-soft); color: var(--accent); }
+        .st-done { background: var(--green-soft); color: var(--green); }
+
+        .labels { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+        .label-tag {
+            font-size: 11px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            color: var(--muted);
+        }
+
+        .pager {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .pager-btns { display: flex; gap: 6px; align-items: center; }
+
+        .event-strip {
+            margin-top: 14px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: #111827;
+            color: #e5e7eb;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .event-strip .ev-tag { color: #63e6be; font-weight: 700; }
+
+        .backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(17, 24, 39, 0.45);
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            z-index: 50;
+        }
+        .modal {
+            width: 100%;
+            max-width: 490px;
+            background: var(--card);
+            border-radius: 14px;
+            padding: 20px 22px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+        .modal h3 { margin: 0 0 14px; font-size: 16px; }
+        .field { margin-bottom: 12px; }
+        .field > label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+        .field input[type="text"],
+        .field input[type="number"],
+        .field select,
+        .field textarea {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font: inherit;
+            font-size: 13px;
+        }
+        .form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .inline-group { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+        .inline-group label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+        .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .empty { text-align: center; padding: 28px 12px; color: var(--muted); font-size: 13px; }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <!-- 코어 mw.min.js + 선택 확장팩 mw.store.min.js (자동 등록) -->
+    <script src="../mw.min.js"></script>
+    <script src="../mw.store.min.js"></script>
+    <script>
+        const { h } = mw.element;
+        const { render } = mw.component;
+        const { on, emit } = mw.event;
+        const { get, set, reset } = mw.data;
+
+        // mw.store 확장팩 설정 및 컬렉션 생성
+        mw.store.configure({ prefix: 'mw-demo:' });
+        const issueStore = mw.store({ key: 'issues' });
+
+        // ---------------------------------------------------------------------
+        // 1. 상수 및 초기 시드
+        // ---------------------------------------------------------------------
+        const STATUSES = [
+            { key: 'todo', label: '할 일', color: '#868e96' },
+            { key: 'doing', label: '진행 중', color: '#3b5bdb' },
+            { key: 'done', label: '완료', color: '#0ca678' }
+        ];
+        const STATUS_MAP = Object.fromEntries(STATUSES.map((s) => [s.key, s.label]));
+        const PRIO_LABEL = { high: '높음', medium: '보통', low: '낮음' };
+        const PRIO_RANK = { high: 1, medium: 2, low: 3 };
+        const ALL_LABELS = ['bug', 'feat', 'ui', 'perf', 'docs'];
+
+        const INITIAL_SEED = [
+            { title: '로그인 토큰 만료 자동 갱신', status: 'doing', priority: 'high', priorityRank: 1, points: 5, assignee: '김민수', labels: ['feat', 'bug'], desc: '401 응답 시 refresh 재시도 처리' },
+            { title: '대시보드 모바일 반응형 여백 보정', status: 'todo', priority: 'medium', priorityRank: 2, points: 3, assignee: '이서연', labels: ['ui'], desc: '768px 이하 KPI 카드 2열 정렬' },
+            { title: '500행 그리드 정렬 성능 최적화', status: 'done', priority: 'high', priorityRank: 1, points: 8, assignee: '박지훈', labels: ['perf'], desc: '행 클로저 기반 querySelector 제거' },
+            { title: 'CSV 내보내기 UTF-8 BOM 추가', status: 'todo', priority: 'low', priorityRank: 3, points: 2, assignee: '최유진', labels: ['bug'], desc: '엑셀 한글 깨짐 방지' },
+            { title: '권한별 메뉴 가드 단위 테스트', status: 'doing', priority: 'high', priorityRank: 1, points: 5, assignee: '정도현', labels: ['feat'], desc: '관리자/일반 사용자 접근 분리' },
+            { title: 'README 한국어·영문 API 표 동기화', status: 'done', priority: 'low', priorityRank: 3, points: 2, assignee: '강하은', labels: ['docs'], desc: '단일 오브젝트 인자 치트시트 추가' },
+            { title: '알림 토스트 다중 스택 지원', status: 'todo', priority: 'medium', priorityRank: 2, points: 3, assignee: '조준호', labels: ['ui', 'feat'], desc: '최대 3개까지 겹치지 않게 표시' },
+            { title: '다크 모드 CSS 변수 토큰 정리', status: 'doing', priority: 'medium', priorityRank: 2, points: 5, assignee: '이서연', labels: ['ui'], desc: '색상 대비 AA 기준 충족' },
+            { title: '손상된 localStorage JSON 복구 안내', status: 'done', priority: 'medium', priorityRank: 2, points: 3, assignee: '박지훈', labels: ['bug', 'docs'], desc: ':corrupt 백업 키 안내 배너' }
+        ];
+
+        const EXTRA_BATCH = [
+            { title: '키보드 단축키 가이드 모달', status: 'todo', priority: 'low', priorityRank: 3, points: 2, assignee: '김민수', labels: ['ui', 'docs'], desc: '? 키로 단축키 목록 표시' },
+            { title: '이슈 일괄 담당자 변경 기능', status: 'todo', priority: 'medium', priorityRank: 2, points: 5, assignee: '최유진', labels: ['feat'], desc: '선택 바에서 담당자 일괄 지정' },
+            { title: '검색어 디바운스 150ms 적용', status: 'doing', priority: 'low', priorityRank: 3, points: 2, assignee: '정도현', labels: ['perf'], desc: '대용량 입력 시 불필요한 렌더 방지' },
+            { title: '파일 첨부 드래그 앤 드롭 영역', status: 'todo', priority: 'high', priorityRank: 1, points: 8, assignee: '조준호', labels: ['feat', 'ui'], desc: '최대 10MB 이미지 미리보기' },
+            { title: 'API 에러 재시도 백오프 유틸', status: 'done', priority: 'high', priorityRank: 1, points: 5, assignee: '강하은', labels: ['perf', 'bug'], desc: '지수 백오프 최대 3회 재시도' }
+        ];
+
+        // ---------------------------------------------------------------------
+        // 2. UI 상태 (필터, 정렬, 페이지, 뷰, 선택, 모달)
+        // ---------------------------------------------------------------------
+        const ui = {
+            search: '',
+            status: 'ALL',
+            priority: 'ALL',
+            sort: '-id',
+            page: 1,
+            pageSize: 6,
+            view: 'board', // 'board' | 'table'
+            selected: new Set(),
+            editingId: null,
+            modalOpen: false
+        };
+
+        function buildWhere() {
+            const q = ui.search.trim().toLowerCase();
+            return (row) => {
+                if (ui.status !== 'ALL' && row.status !== ui.status) return false;
+                if (ui.priority !== 'ALL' && row.priority !== ui.priority) return false;
+                if (q) {
+                    const hit = (row.title || '').toLowerCase().includes(q)
+                        || (row.assignee || '').toLowerCase().includes(q)
+                        || (row.desc || '').toLowerCase().includes(q)
+                        || (Array.isArray(row.labels) && row.labels.some((l) => l.toLowerCase().includes(q)));
+                    if (!hit) return false;
+                }
+                return true;
+            };
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. 공통 UI 구성
+        // ---------------------------------------------------------------------
+        const boardViewBtn = h({ tag: 'button', type: 'button', class: 'active', text: '칸반 보드', onClick: () => switchView('board') });
+        const tableViewBtn = h({ tag: 'button', type: 'button', text: '테이블 (페이지네이션)', onClick: () => switchView('table') });
+
+        const kpiCard = (label, key) => h({
+            tag: 'div',
+            class: 'card',
+            children: [
+                h({ tag: 'div', class: 'kpi-label', text: label }),
+                h({ tag: 'div', class: 'kpi-val', 'data-mw-bind': key, text: '0' })
+            ]
+        });
+
+        const kpiBar = h({
+            tag: 'section',
+            class: 'kpis',
+            children: [
+                kpiCard('전체 이슈', 'total'),
+                kpiCard('할 일', 'todo'),
+                kpiCard('진행 중', 'doing'),
+                kpiCard('완료', 'done'),
+                kpiCard('총 포인트', 'points')
+            ]
+        });
+
+        const filterForm = h({
+            tag: 'form',
+            class: 'toolbar',
+            onSubmit: (e) => e.preventDefault(),
+            onInput: () => syncFilters(),
+            onChange: () => syncFilters(),
+            children: [
+                h({ tag: 'input', name: 'search', type: 'text', placeholder: '제목, 담당자, 라벨 검색...' }),
+                h({
+                    tag: 'select',
+                    name: 'status',
+                    children: [
+                        h({ tag: 'option', value: 'ALL', text: '전체 상태' }),
+                        ...STATUSES.map((s) => h({ tag: 'option', value: s.key, text: s.label }))
+                    ]
+                }),
+                h({
+                    tag: 'select',
+                    name: 'priority',
+                    children: [
+                        h({ tag: 'option', value: 'ALL', text: '전체 우선순위' }),
+                        h({ tag: 'option', value: 'high', text: '높음' }),
+                        h({ tag: 'option', value: 'medium', text: '보통' }),
+                        h({ tag: 'option', value: 'low', text: '낮음' })
+                    ]
+                }),
+                h({
+                    tag: 'select',
+                    name: 'sort',
+                    children: [
+                        h({ tag: 'option', value: '-id', text: '최신순' }),
+                        h({ tag: 'option', value: 'priorityRank', text: '우선순위 높은순' }),
+                        h({ tag: 'option', value: '-points', text: '포인트 높은순' }),
+                        h({ tag: 'option', value: 'title', text: '제목순' })
+                    ]
+                }),
+                h({
+                    tag: 'button',
+                    type: 'button',
+                    text: '필터 초기화',
+                    onClick: () => {
+                        reset({ target: filterForm });
+                        set({ target: filterForm, values: { status: 'ALL', priority: 'ALL', sort: '-id' } });
+                        syncFilters();
+                    }
+                })
+            ]
+        });
+
+        const bulkCountEl = h({ tag: 'strong', text: '0건 선택됨' });
+        const bulkBar = h({
+            tag: 'div',
+            class: 'bulk-bar hidden',
+            children: [
+                bulkCountEl,
+                h({
+                    tag: 'div',
+                    class: 'bulk-actions',
+                    children: [
+                        h({ tag: 'button', type: 'button', text: '일괄 진행 중', onClick: () => bulkSetStatus('doing') }),
+                        h({ tag: 'button', type: 'button', text: '일괄 완료', onClick: () => bulkSetStatus('done') }),
+                        h({ tag: 'button', type: 'button', class: 'danger', text: '선택 일괄 삭제', onClick: () => bulkDelete() }),
+                        h({ tag: 'button', type: 'button', text: '선택 해제', onClick: () => { ui.selected.clear(); emit({ name: 'ui:select' }); } })
+                    ]
+                })
+            ]
+        });
+
+        const viewHost = h({ tag: 'div' });
+
+        const storeEventEl = h({ tag: 'span', class: 'ev-tag', text: 'ready' });
+        const storeHitsEl = h({ tag: 'span', text: 'localStorage synced' });
+        const eventStrip = h({
+            tag: 'div',
+            class: 'event-strip',
+            children: [
+                h({ tag: 'span', children: ['wildcard ', h({ tag: 'span', class: 'ev-tag', text: 'store:*' }), ' → ', storeEventEl] }),
+                storeHitsEl
+            ]
+        });
+
+        // ---------------------------------------------------------------------
+        // 4. 추가/수정 모달 (mw.data 전체 컨트롤)
+        // ---------------------------------------------------------------------
+        const modalTitle = h({ tag: 'h3', text: '새 이슈 등록' });
+        const modalForm = h({
+            tag: 'form',
+            onSubmit: async (e) => {
+                e.preventDefault();
+                const input = get({ target: modalForm, coerce: true });
+                const title = (input.title || '').trim();
+                if (!title) return;
+
+                const priority = input.priority || 'medium';
+                const record = {
+                    title,
+                    status: input.status || 'todo',
+                    priority,
+                    priorityRank: PRIO_RANK[priority] || 2,
+                    points: Math.max(1, Math.min(21, Math.round(input.points || 3))),
+                    assignee: (input.assignee || '').trim() || '미배정',
+                    labels: Array.isArray(input.labels) ? input.labels : [],
+                    desc: (input.desc || '').trim()
+                };
+
+                if (ui.editingId !== null) {
+                    await issueStore.set({ id: ui.editingId, patch: record });
+                } else {
+                    await issueStore.add({ item: record });
+                    ui.page = 1;
+                }
+                closeModal();
+            },
+            children: [
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', text: '이슈 제목' }),
+                        h({ tag: 'input', name: 'title', type: 'text', required: true, placeholder: '예: 결제 실패 재시도 로직 추가' })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'form-row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '상태' }),
+                                h({
+                                    tag: 'select',
+                                    name: 'status',
+                                    children: STATUSES.map((s) => h({ tag: 'option', value: s.key, text: s.label }))
+                                })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '우선순위 (radio)' }),
+                                h({
+                                    tag: 'div',
+                                    class: 'inline-group',
+                                    children: ['high', 'medium', 'low'].map((p) => h({
+                                        tag: 'label',
+                                        children: [
+                                            h({ tag: 'input', name: 'priority', type: 'radio', value: p }),
+                                            h({ tag: 'span', text: PRIO_LABEL[p] })
+                                        ]
+                                    }))
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'form-row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '담당자' }),
+                                h({ tag: 'input', name: 'assignee', type: 'text', placeholder: '홍길동' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '스토리 포인트 (number)' }),
+                                h({ tag: 'input', name: 'points', type: 'number', min: 1, max: 21, value: 3 })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', text: '라벨 (멀티 checkbox)' }),
+                        h({
+                            tag: 'div',
+                            class: 'inline-group',
+                            children: ALL_LABELS.map((lb) => h({
+                                tag: 'label',
+                                children: [
+                                    h({ tag: 'input', name: 'labels', type: 'checkbox', value: lb }),
+                                    h({ tag: 'span', text: lb })
+                                ]
+                            }))
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', text: '설명' }),
+                        h({ tag: 'textarea', name: 'desc', rows: 2, placeholder: '상세 내용을 입력하세요...' })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'modal-foot',
+                    children: [
+                        h({ tag: 'button', type: 'button', text: '취소', onClick: () => closeModal() }),
+                        h({ tag: 'button', type: 'submit', class: 'primary', text: '저장 (localStorage)' })
+                    ]
+                })
+            ]
+        });
+
+        const modalBackdrop = h({
+            tag: 'div',
+            class: 'backdrop hidden',
+            onClick: (e) => { if (e.target === modalBackdrop) closeModal(); },
+            children: h({ tag: 'div', class: 'modal', children: [modalTitle, modalForm] })
+        });
+
+        async function openModal(id) {
+            ui.editingId = id != null ? id : null;
+            ui.modalOpen = true;
+            reset({ target: modalForm });
+            if (ui.editingId !== null) {
+                const rec = await issueStore.get({ id: ui.editingId });
+                if (!rec) return;
+                render({ target: modalTitle, text: `이슈 수정 (#${rec.id})` });
+                set({ target: modalForm, values: rec });
+            } else {
+                render({ target: modalTitle, text: '새 이슈 등록' });
+                set({ target: modalForm, values: { status: 'todo', priority: 'medium', points: 3, labels: ['feat'] } });
+            }
+            render({ target: modalBackdrop, classToggle: { hidden: false } });
+        }
+
+        function closeModal() {
+            ui.modalOpen = false;
+            render({ target: modalBackdrop, classToggle: { hidden: true } });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && ui.modalOpen) closeModal();
+        });
+
+        // ---------------------------------------------------------------------
+        // 5. 칸반 보드 뷰 (owner 기반 자동 정리 + { el, update } 클로저)
+        // ---------------------------------------------------------------------
+        function renderLabels(target, labels) {
+            render({
+                target,
+                children: h({
+                    tag: 'span',
+                    class: 'labels',
+                    children: (labels || []).map((lb) => h({ tag: 'span', class: 'label-tag', text: lb }))
+                })
+            });
+        }
+
+        function mountBoardView() {
+            const colLists = {};
+            const colCounts = {};
+
+            const board = h({
+                tag: 'div',
+                class: 'board',
+                delegate: {
+                    'click button[data-act]': async (_e, btn) => {
+                        const act = btn.getAttribute('data-act');
+                        const card = btn.closest('.issue-card');
+                        const id = Number(card && card.getAttribute('data-id'));
+                        if (!id) return;
+                        if (act === 'move') {
+                            await issueStore.set({ id, patch: { status: btn.getAttribute('data-next') } });
+                        } else if (act === 'edit') {
+                            await openModal(id);
+                        } else if (act === 'del') {
+                            ui.selected.delete(id);
+                            await issueStore.remove({ id });
+                        }
+                    }
+                },
+                children: STATUSES.map((st) => {
+                    const countEl = h({ tag: 'span', class: 'col-count', text: '0' });
+                    const listEl = h({ tag: 'div', class: 'col-list' });
+                    colCounts[st.key] = countEl;
+                    colLists[st.key] = listEl;
+                    return h({
+                        tag: 'div',
+                        class: 'col',
+                        children: [
+                            h({
+                                tag: 'div',
+                                class: 'col-head',
+                                children: [
+                                    h({ tag: 'h3', children: [h({ tag: 'span', class: 'col-dot', style: { background: st.color } }), st.label] }),
+                                    countEl
+                                ]
+                            }),
+                            listEl
+                        ]
+                    });
+                })
+            });
+
+            render({ target: viewHost, children: board });
+            render({ target: bulkBar, classToggle: { hidden: true } });
+
+            const createCard = (item) => {
+                const titleEl = h({ tag: 'div', class: 'issue-title' });
+                const prioEl = h({ tag: 'span', class: 'badge' });
+                const descEl = h({ tag: 'div', class: 'issue-desc' });
+                const labelsEl = h({ tag: 'div' });
+                const metaLeft = h({ tag: 'span' });
+                const metaRight = h({ tag: 'strong' });
+                const moveBox = h({ tag: 'div', class: 'move-btns' });
+
+                const card = h({
+                    tag: 'article',
+                    class: 'issue-card',
+                    'data-id': item.id,
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'issue-top',
+                            children: [
+                                h({ tag: 'div', children: [h({ tag: 'div', class: 'issue-id', text: `#${item.id}` }), titleEl] }),
+                                prioEl
+                            ]
+                        }),
+                        descEl,
+                        labelsEl,
+                        h({ tag: 'div', class: 'issue-meta', children: [metaLeft, metaRight] }),
+                        h({
+                            tag: 'div',
+                            class: 'issue-foot',
+                            children: [
+                                moveBox,
+                                h({
+                                    tag: 'div',
+                                    class: 'move-btns',
+                                    children: [
+                                        h({ tag: 'button', type: 'button', 'data-act': 'edit', text: '수정' }),
+                                        h({ tag: 'button', type: 'button', class: 'danger', 'data-act': 'del', text: '삭제' })
+                                    ]
+                                })
+                            ]
+                        })
+                    ]
+                });
+
+                const update = (next) => {
+                    render({ target: titleEl, text: next.title });
+                    render({ target: prioEl, class: ['badge', 'prio-' + next.priority], text: PRIO_LABEL[next.priority] || next.priority });
+                    render({ target: descEl, text: next.desc || '', classToggle: { hidden: !next.desc } });
+                    renderLabels(labelsEl, next.labels);
+                    render({ target: metaLeft, text: next.assignee || '미배정' });
+                    render({ target: metaRight, text: `${next.points}pt` });
+
+                    const moves = STATUSES.filter((s) => s.key !== next.status).map((s) =>
+                        h({ tag: 'button', type: 'button', 'data-act': 'move', 'data-next': s.key, text: `→ ${s.label}` })
+                    );
+                    render({ target: moveBox, children: moves });
+                };
+
+                update(item);
+                return { el: card, update };
+            };
+
+            async function syncBoard() {
+                const rows = await issueStore.get({ where: buildWhere(), sort: ui.sort });
+                for (const st of STATUSES) {
+                    const colRows = rows.filter((r) => r.status === st.key);
+                    render({ target: colCounts[st.key], text: String(colRows.length) });
+                    render({
+                        target: colLists[st.key],
+                        items: colRows,
+                        key: 'id',
+                        create: createCard,
+                        empty: () => h({ tag: 'div', class: 'empty', text: '이슈 없음' })
+                    });
+                }
+            }
+
+            // board를 owner로 지정 -> 테이블 뷰로 전환 시 store.on / event.on 자동 해제!
+            issueStore.on({ owner: board, handler: syncBoard });
+            on({ name: 'ui:filter', owner: board, handler: syncBoard });
+            syncBoard();
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. 테이블 뷰 (mw.store 내장 페이지네이션 + 멀티 선택 배치 CRUD)
+        // ---------------------------------------------------------------------
+        function mountTableView() {
+            let currentPageRows = [];
+            let currentTotalPages = 1;
+
+            const masterCheck = h({
+                tag: 'input',
+                type: 'checkbox',
+                'aria-label': '현재 페이지 전체 선택',
+                onChange: () => {
+                    const checked = masterCheck.checked;
+                    currentPageRows.forEach((r) => {
+                        if (checked) ui.selected.add(r.id);
+                        else ui.selected.delete(r.id);
+                    });
+                    emit({ name: 'ui:select' });
+                }
+            });
+
+            const tbody = h({
+                tag: 'tbody',
+                delegate: {
+                    'change input[data-sel]': (_e, chk) => {
+                        const id = Number(chk.getAttribute('data-sel'));
+                        if (chk.checked) ui.selected.add(id);
+                        else ui.selected.delete(id);
+                        emit({ name: 'ui:select' });
+                    },
+                    'click button[data-act]': async (_e, btn) => {
+                        const act = btn.getAttribute('data-act');
+                        const id = Number(btn.closest('tr').getAttribute('data-id'));
+                        if (act === 'edit') await openModal(id);
+                        else if (act === 'del') {
+                            ui.selected.delete(id);
+                            await issueStore.remove({ id });
+                        }
+                    }
+                }
+            });
+
+            const pagerInfo = h({ tag: 'span', text: '' });
+            const pageNum = h({ tag: 'strong', text: '1 / 1' });
+            const prevBtn = h({
+                tag: 'button',
+                type: 'button',
+                text: '이전',
+                onClick: () => { if (ui.page > 1) { ui.page--; emit({ name: 'ui:filter' }); } }
+            });
+            const nextBtn = h({
+                tag: 'button',
+                type: 'button',
+                text: '다음',
+                onClick: () => { if (ui.page < currentTotalPages) { ui.page++; emit({ name: 'ui:filter' }); } }
+            });
+
+            const wrap = h({
+                tag: 'div',
+                children: [
+                    h({
+                        tag: 'div',
+                        class: 'table-wrap',
+                        children: h({
+                            tag: 'table',
+                            children: [
+                                h({
+                                    tag: 'thead',
+                                    children: h({
+                                        tag: 'tr',
+                                        children: [
+                                            h({ tag: 'th', children: masterCheck }),
+                                            h({ tag: 'th', class: 'num', text: 'ID' }),
+                                            h({ tag: 'th', text: '제목' }),
+                                            h({ tag: 'th', text: '상태' }),
+                                            h({ tag: 'th', text: '우선순위' }),
+                                            h({ tag: 'th', text: '담당자' }),
+                                            h({ tag: 'th', class: 'num', text: '포인트' }),
+                                            h({ tag: 'th', text: '라벨' }),
+                                            h({ tag: 'th', text: '관리' })
+                                        ]
+                                    })
+                                }),
+                                tbody
+                            ]
+                        })
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'pager',
+                        children: [
+                            pagerInfo,
+                            h({ tag: 'div', class: 'pager-btns', children: [prevBtn, pageNum, nextBtn] })
+                        ]
+                    })
+                ]
+            });
+
+            render({ target: viewHost, children: wrap });
+
+            const createRow = (item) => {
+                const chk = h({ tag: 'input', type: 'checkbox', 'data-sel': item.id });
+                const titleTd = h({ tag: 'td', style: { fontWeight: 600 } });
+                const statusBadge = h({ tag: 'span', class: 'badge' });
+                const prioBadge = h({ tag: 'span', class: 'badge' });
+                const assigneeTd = h({ tag: 'td' });
+                const pointsTd = h({ tag: 'td', class: 'num' });
+                const labelsTd = h({ tag: 'td' });
+
+                const tr = h({
+                    tag: 'tr',
+                    'data-id': item.id,
+                    children: [
+                        h({ tag: 'td', children: chk }),
+                        h({ tag: 'td', class: 'num', text: `#${item.id}` }),
+                        titleTd,
+                        h({ tag: 'td', children: statusBadge }),
+                        h({ tag: 'td', children: prioBadge }),
+                        assigneeTd,
+                        pointsTd,
+                        labelsTd,
+                        h({
+                            tag: 'td',
+                            children: [
+                                h({ tag: 'button', type: 'button', 'data-act': 'edit', text: '수정', style: { marginRight: '4px', padding: '4px 8px' } }),
+                                h({ tag: 'button', type: 'button', class: 'danger', 'data-act': 'del', text: '삭제', style: { padding: '4px 8px' } })
+                            ]
+                        })
+                    ]
+                });
+
+                const update = (next) => {
+                    const isSel = ui.selected.has(next.id);
+                    render({ target: tr, classToggle: { selected: isSel } });
+                    render({ target: chk, checked: isSel });
+                    render({ target: titleTd, text: next.title });
+                    render({ target: statusBadge, class: ['badge', 'st-' + next.status], text: STATUS_MAP[next.status] || next.status });
+                    render({ target: prioBadge, class: ['badge', 'prio-' + next.priority], text: PRIO_LABEL[next.priority] || next.priority });
+                    render({ target: assigneeTd, text: next.assignee || '미배정' });
+                    render({ target: pointsTd, text: `${next.points}pt` });
+                    renderLabels(labelsTd, next.labels);
+                };
+
+                update(item);
+                return { el: tr, update };
+            };
+
+            async function syncTable() {
+                // mw.store 내장 페이지네이션 직접 사용!
+                const pageRes = await issueStore.get({
+                    where: buildWhere(),
+                    sort: ui.sort,
+                    page: ui.page,
+                    pageSize: ui.pageSize
+                });
+                ui.page = pageRes.page;
+                currentPageRows = pageRes.rows;
+                currentTotalPages = pageRes.totalPages;
+
+                const selInPage = currentPageRows.filter((r) => ui.selected.has(r.id)).length;
+                render({
+                    target: masterCheck,
+                    checked: currentPageRows.length > 0 && selInPage === currentPageRows.length,
+                    indeterminate: selInPage > 0 && selInPage < currentPageRows.length
+                });
+
+                render({
+                    target: tbody,
+                    items: currentPageRows,
+                    key: 'id',
+                    create: createRow,
+                    empty: () => h({ tag: 'tr', children: h({ tag: 'td', colspan: 9, class: 'empty', text: '조건에 맞는 이슈가 없습니다.' }) })
+                });
+
+                render({ target: pagerInfo, text: `총 ${pageRes.total}건 · 페이지 ${pageRes.page} / ${pageRes.totalPages} (${ui.pageSize}건씩)` });
+                render({ target: pageNum, text: `${pageRes.page} / ${pageRes.totalPages}` });
+                render({ target: prevBtn, disabled: pageRes.page <= 1 });
+                render({ target: nextBtn, disabled: pageRes.page >= pageRes.totalPages });
+                syncBulkBar();
+            }
+
+            issueStore.on({ owner: wrap, handler: syncTable });
+            on({ name: 'ui:filter', owner: wrap, handler: syncTable });
+            on({ name: 'ui:select', owner: wrap, handler: syncTable });
+            syncTable();
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. 글로벌 액션 · KPI · store:* 와일드카드 모니터
+        // ---------------------------------------------------------------------
+        function syncFilters() {
+            const v = get({ target: filterForm });
+            ui.search = v.search || '';
+            ui.status = v.status || 'ALL';
+            ui.priority = v.priority || 'ALL';
+            ui.sort = v.sort || '-id';
+            ui.page = 1;
+            emit({ name: 'ui:filter' });
+        }
+
+        function switchView(nextView) {
+            if (ui.view === nextView) return;
+            ui.view = nextView;
+            render({ target: boardViewBtn, classToggle: { active: nextView === 'board' } });
+            render({ target: tableViewBtn, classToggle: { active: nextView === 'table' } });
+            if (nextView === 'board') mountBoardView();
+            else mountTableView();
+        }
+
+        function syncBulkBar() {
+            const n = ui.selected.size;
+            render({ target: bulkBar, classToggle: { hidden: ui.view !== 'table' || n === 0 } });
+            render({ target: bulkCountEl, text: `${n}건 선택됨` });
+        }
+
+        async function bulkSetStatus(status) {
+            if (ui.selected.size === 0) return;
+            // mw.store 배치 set({ items }) -> 1회 저장 + 1회 이벤트
+            const items = Array.from(ui.selected).map((id) => ({ id, status }));
+            await issueStore.set({ items });
+        }
+
+        async function bulkDelete() {
+            if (ui.selected.size === 0) return;
+            // mw.store 배치 remove({ ids }) -> 1회 저장 + 1회 이벤트
+            const ids = Array.from(ui.selected);
+            ui.selected.clear();
+            await issueStore.remove({ ids });
+        }
+
+        async function syncKpis() {
+            const all = await issueStore.get();
+            let todo = 0, doing = 0, done = 0, points = 0;
+            for (const r of all) {
+                if (r.status === 'todo') todo++;
+                else if (r.status === 'doing') doing++;
+                else if (r.status === 'done') done++;
+                points += Number(r.points) || 0;
+            }
+            set({
+                target: kpiBar,
+                values: {
+                    total: `${all.length}건`,
+                    todo: `${todo}건`,
+                    doing: `${doing}건`,
+                    done: `${done}건`,
+                    points: `${points}pt`
+                }
+            });
+        }
+
+        let storeOps = 0;
+        on({
+            name: 'store:*',
+            owner: eventStrip,
+            handler: (payload, evName) => {
+                storeOps++;
+                const count = payload && payload.rows ? ` (${payload.rows.length}건 배치)` : (payload && payload.row ? ` (#${payload.row.id})` : '');
+                render({ target: storeEventEl, text: `${evName} · ${payload && payload.action}${count}` });
+                render({ target: storeHitsEl, text: `store ops: ${storeOps} · localStorage key: mw-demo:issues` });
+                syncKpis();
+            }
+        });
+
+        // ---------------------------------------------------------------------
+        // 8. 마운트 및 초기 시드
+        // ---------------------------------------------------------------------
+        render({
+            target: document.getElementById('app'),
+            children: [
+                h({
+                    tag: 'header',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'title-group',
+                            children: [
+                                h({ tag: 'h1', text: '미니 이슈 트래커' }),
+                                h({ tag: 'span', class: 'pill', text: 'mw.js Core · 4.9 KB' }),
+                                h({ tag: 'span', class: 'pill store', text: '+ mw.store · 2.4 KB (localStorage)' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'head-actions',
+                            children: [
+                                boardViewBtn,
+                                tableViewBtn,
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    text: '+ 배치 5건 추가',
+                                    onClick: async () => { await issueStore.add({ items: EXTRA_BATCH }); }
+                                }),
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    class: 'danger',
+                                    text: '전체 초기화',
+                                    onClick: async () => {
+                                        ui.selected.clear();
+                                        await issueStore.clear();
+                                    }
+                                }),
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    class: 'primary',
+                                    text: '+ 새 이슈',
+                                    onClick: () => openModal(null)
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                kpiBar,
+                h({
+                    tag: 'section',
+                    class: 'card',
+                    children: [filterForm, bulkBar, viewHost]
+                }),
+                eventStrip,
+                modalBackdrop
+            ]
+        });
+
+        (async function boot() {
+            const existing = await issueStore.get();
+            if (existing.length === 0) {
+                await issueStore.add({ items: INITIAL_SEED });
+            } else {
+                await syncKpis();
+            }
+            mountBoardView();
+        })();
+    </script>
+</body>
+</html>

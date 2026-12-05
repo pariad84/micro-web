@@ -184,10 +184,11 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## 예제
 
-빌드 없이 브라우저에서 바로 열어볼 수 있는 코어 단독(`mw.min.js`) 예제입니다:
+빌드 없이 브라우저에서 바로 열어볼 수 있습니다:
 
-- **[examples/quote.html](./examples/quote.html)** — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
-- **[examples/dashboard.html](./examples/dashboard.html)** — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
+- **[examples/quote.html](./examples/quote.html)** *(코어 단독)* — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
+- **[examples/dashboard.html](./examples/dashboard.html)** *(코어 단독)* — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
+- **[examples/issues.html](./examples/issues.html)** *(코어 + `mw.store`)* — `localStorage` 영속 미니 이슈 트래커 (칸반 ↔ 페이지네이션 테이블 뷰 전환, 단건·배치 CRUD, `mw.store` 내장 필터·정렬·페이징, `store:*` 와일드카드 모니터)
 
 ---
 
