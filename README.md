@@ -1,24 +1,23 @@
 # micro-web (`mw.js` v1.0.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI & CRUD library** (**7.0 KB min+gzip** / **6.2 KB brotli**) — no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI & CRUD library** (**6.6 KB min+gzip** / **5.9 KB brotli**) — no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` | 51.8 KB |
-| `mw.min.js` | 19.6 KB |
-| `mw.min.js` (**gzip**) | **7.0 KB** |
-| `mw.min.js` (**brotli**) | **6.2 KB** |
+| `mw.js` | 47.5 KB |
+| `mw.min.js` | 18.4 KB |
+| `mw.min.js` (**gzip**) | **6.6 KB** |
+| `mw.min.js` (**brotli**) | **5.9 KB** |
 
-## 5 Minimal Modules
+## 4 Minimal Modules
 
 Learn the entire API in 2 minutes:
 
 - **`mw.element`** — Create DOM/SVG elements (`h`, `svg`) with flat props and built-in XSS protection
 - **`mw.component`** — Update anything with one `render()` + automatic cleanup (`clear`, `destroy`)
 - **`mw.event`** — Tiny pub/sub bus (`on`, `off`, `emit`) with wildcards (`data:*`) and DOM `owner` cleanup
-- **`mw.state`** — Reactive state box (`get`, `set`, `on`, `bind`) with automatic DOM cleanup
 - **`mw.data`** — Flat-record async CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) + form binding (`mw.data.form`)
 
 ---
@@ -60,7 +59,7 @@ Learn the entire API in 2 minutes:
 ### ES Modules / TypeScript
 
 ```js
-import mw, { h, svg, component, event, state, data, createInstance } from 'micro-web';
+import mw, { h, svg, component, event, data, createInstance } from 'micro-web';
 
 const app = createInstance(); // Isolated instance
 ```
@@ -92,14 +91,7 @@ Pass attributes, properties, and events directly on `props`:
 - `off(name, fn?)` — Remove one listener or all listeners for `name`.
 - `emit(name, payload?)` — Emit to matching listeners in registration order.
 
-### 4. `mw.state`
-- `const box = mw.state(initial)`
-  - `box.get()` — Read current value
-  - `box.set(next | (cur) => next)` — Update value (`Object.is` deduplicated)
-  - `box.on(fn, owner?)` — Subscribe to changes (auto-unsubscribes when `owner` is destroyed)
-  - `box.bind(el, fn)` — Run immediately + on every change (auto-unsubscribes when `el` is destroyed)
-
-### 5. `mw.data`
+### 4. `mw.data`
 Every record is a **flat object**: `{ id: 1, title: 'Buy milk', done: false }`.
 
 - `const store = mw.data(key)`

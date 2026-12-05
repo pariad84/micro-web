@@ -182,21 +182,21 @@ globalThis.document = {
 };
 globalThis.localStorage = new MockStorage();
 
-const { default: mw, element, h, svg, component, event, state, data, createInstance, version } = await import('./mw.mjs');
+const { default: mw, element, h, svg, component, event, data, createInstance, version } = await import('./mw.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.0.0 — Clean 5-Module Surface & Instance Isolation', () => {
-    it('exports v1.0.0 with clean 5-module surface and zero global pollution in ESM', () => {
+describe('mw.js v1.0.0 — Clean 4-Module Surface & Instance Isolation', () => {
+    it('exports v1.0.0 with clean 4-module surface and zero global pollution in ESM', () => {
         assert.equal(version, '1.0.0');
         assert.equal(mw.version, '1.0.0');
         assert.equal(globalThis.mw, undefined);
+        assert.equal(mw.state, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
         assert.deepEqual(Object.keys(component).sort(), ['clear', 'destroy', 'render']);
         assert.deepEqual(Object.keys(event).sort(), ['emit', 'off', 'on']);
-        assert.equal(typeof state, 'function');
         assert.equal(typeof data, 'function');
         assert.equal(typeof data.form.get, 'function');
     });
@@ -406,32 +406,6 @@ describe('mw.event — Positional Pub/Sub, wildcards, ordering, and owner cleanu
         log.length = 0;
         inst.event.emit('data:todos');
         assert.deepEqual(log, ['all-1']);
-    });
-});
-
-describe('mw.state — Minimal reactive state with updater & DOM auto-cleanup', () => {
-    it('supports get(), set(val | updater), on(fn, owner), and bind(el, fn)', () => {
-        const count = state(0);
-        const badge = h('span');
-        const log = [];
-
-        count.on((next, prev) => log.push(`${prev}->${next}`), badge);
-        count.bind(badge, (n, el) => component.render(el, `count:${n}`));
-        assert.equal(badge.textContent, 'count:0');
-
-        count.set(0); // deduplicated
-        assert.deepEqual(log, []);
-
-        count.set(2);
-        count.set((n) => n * 5);
-        assert.equal(count.get(), 10);
-        assert.equal(badge.textContent, 'count:10');
-        assert.deepEqual(log, ['0->2', '2->10']);
-
-        component.destroy(badge);
-        count.set(99);
-        assert.equal(badge.textContent, 'count:10');
-        assert.deepEqual(log, ['0->2', '2->10']);
     });
 });
 

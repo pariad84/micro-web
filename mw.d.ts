@@ -27,7 +27,6 @@ export type ElementChild =
 
 export interface ElementProps {
     class?: ClassInput;
-    className?: ClassInput;
     classToggle?: Record<string, unknown>;
     style?: Record<string, string | number | null | undefined | false>;
     text?: string | number | boolean | null;
@@ -87,13 +86,6 @@ export interface MwEventModule {
     on<T = unknown>(name: string, handler: (payload: T, eventName: string) => void, owner?: Node): () => void;
     off<T = unknown>(name: string, handler?: (payload: T, eventName: string) => void): void;
     emit<T = unknown>(name: string, payload?: T): void;
-}
-
-export interface StateBox<T> {
-    get(): T;
-    set(next: T | ((current: T) => T)): T;
-    on(fn: (value: T, prevValue: T) => void, owner?: Node): () => void;
-    bind<E extends Node>(el: E, fn: (value: T, el: E, prevValue: T | undefined) => void): () => void;
 }
 
 export type FlatRecord<T extends Record<string, unknown> = Record<string, unknown>> = T & {
@@ -157,7 +149,6 @@ export interface MwLibrary {
     element: MwElementModule;
     component: MwComponentModule;
     event: MwEventModule;
-    state<T>(initialValue: T): StateBox<T>;
     data: MwDataModule;
     createInstance(): MwLibrary;
 }
@@ -168,7 +159,6 @@ export declare const h: MwElementModule['h'];
 export declare const svg: MwElementModule['svg'];
 export declare const component: MwComponentModule;
 export declare const event: MwEventModule;
-export declare const state: <T>(initialValue: T) => StateBox<T>;
 export declare const data: MwDataModule;
 export declare const createInstance: () => MwLibrary;
 declare const mw: MwLibrary;

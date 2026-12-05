@@ -1,22 +1,21 @@
 # micro-web (`mw.js` v1.0.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI & CRUD 라이브러리** (**7.0 KB min+gzip** / **6.2 KB brotli**)입니다.
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI & CRUD 라이브러리** (**6.6 KB min+gzip** / **5.9 KB brotli**)입니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
-| `mw.js` | 51.8 KB |
-| `mw.min.js` | 19.6 KB |
-| `mw.min.js` (**gzip**) | **7.0 KB** |
-| `mw.min.js` (**brotli**) | **6.2 KB** |
+| `mw.js` | 47.5 KB |
+| `mw.min.js` | 18.4 KB |
+| `mw.min.js` (**gzip**) | **6.6 KB** |
+| `mw.min.js` (**brotli**) | **5.9 KB** |
 
-## 핵심 5모듈 (2분 만에 전체 파악)
+## 핵심 4모듈 (2분 만에 전체 파악)
 
 - **`mw.element`** — HTML/SVG 생성 (`h`, `svg`). 옵션 최상위에 속성과 이벤트를 바로 작성 + 기본 XSS 차단
 - **`mw.component`** — 화면 반영은 **`render()` 딱 하나** + 자동 정리 (`clear`, `destroy`)
 - **`mw.event`** — 경량 이벤트 버스 (`on`, `off`, `emit`). `data:*` 와일드카드 + DOM `owner` 자동 해제
-- **`mw.state`** — 반응형 상태 (`get`, `set`, `on`, `bind`). DOM 제거 시 자동 해제
 - **`mw.data`** — 평탄 객체(`{ id, ... }`) CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) + 폼 바인딩 (`mw.data.form`)
 
 ---
@@ -58,7 +57,7 @@
 ### ESM / TypeScript
 
 ```js
-import mw, { h, svg, component, event, state, data, createInstance } from 'micro-web';
+import mw, { h, svg, component, event, data, createInstance } from 'micro-web';
 
 const app = createInstance(); // 독립 인스턴스
 ```
@@ -90,14 +89,7 @@ const app = createInstance(); // 독립 인스턴스
 - `off(name, fn?)` — 특정 핸들러 또는 해당 이름의 전체 리스너 해제
 - `emit(name, payload?)` — 등록 순서대로 리스너 호출
 
-### 4. `mw.state`
-- `const box = mw.state(initial)`
-  - `box.get()` — 현재 값 읽기
-  - `box.set(next | (cur) => next)` — 값 또는 업데이터 함수로 변경 (`Object.is` 중복 제거)
-  - `box.on(fn, owner?)` — 변경 구독 (`owner` 제거 시 자동 해제)
-  - `box.bind(el, fn)` — 즉시 1회 + 변경 시마다 실행 (`el` 제거 시 자동 해제)
-
-### 5. `mw.data`
+### 4. `mw.data`
 모든 레코드는 **평탄 객체**입니다: `{ id: 1, title: '장보기', done: false }`.
 
 - `const store = mw.data(key)`
