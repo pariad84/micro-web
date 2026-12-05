@@ -21,13 +21,6 @@
     const MANAGED_SELECTOR = '[data-mw-managed]';
     const hasOwn = Object.prototype.hasOwnProperty;
 
-    const UNITLESS = Object.assign(Object.create(null), {
-        opacity: 1, zIndex: 1, flex: 1, flexGrow: 1, flexShrink: 1,
-        order: 1, fontWeight: 1, lineHeight: 1, zoom: 1,
-        aspectRatio: 1, scale: 1, columnCount: 1, gridColumn: 1, gridRow: 1,
-        fillOpacity: 1, strokeOpacity: 1, strokeMiterlimit: 1
-    });
-
     const URL_ATTRS = Object.assign(Object.create(null), {
         href: 1, src: 1, action: 1, formaction: 1, 'xlink:href': 1, data: 1
     });
@@ -168,12 +161,8 @@
                 }
                 continue;
             }
-            if (key.indexOf('-') !== -1) {
-                el.style.setProperty(key, String(value));
-            } else {
-                el.style[key] = (typeof value === 'number' && value !== 0 && !UNITLESS[key])
-                    ? value + 'px' : value;
-            }
+            if (key.indexOf('-') !== -1) el.style.setProperty(key, String(value));
+            else el.style[key] = value;
         }
     }
 
@@ -215,6 +204,7 @@
                         setOwnProp(result, key, el.checked);
                     }
                 } else if (kind === 'radio') {
+                    if (!hasOwn.call(result, key)) setOwnProp(result, key, null);
                     if (el.checked) setOwnProp(result, key, el.value);
                 } else if (kind === 'file') {
                     setOwnProp(result, key, el.files);
@@ -309,6 +299,7 @@
             const meta = el && metaMap.get(el);
             if (!meta) return;
             metaMap.delete(el);
+            if (el.removeAttribute) el.removeAttribute('data-mw-managed');
             const list = meta.cleanups.slice();
             for (let i = 0; i < list.length; i++) {
                 try {
@@ -504,7 +495,10 @@
                 if (frag.firstChild) el.appendChild(frag);
             }
             if (props.value !== undefined) {
-                el.value = props.value === null ? '' : props.value;
+                const nextVal = props.value === null ? '' : props.value;
+                if (!(el.tagName === 'INPUT' && el.type === 'file' && nextVal !== '')) {
+                    el.value = nextVal;
+                }
             }
             if (eventEntries.length > 0) {
                 applyEventEntries(el, eventEntries);

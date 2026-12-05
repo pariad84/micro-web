@@ -1,19 +1,19 @@
 # micro-web (`mw.js` v1.0.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
+| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
 | `mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
 ## Design Principles
 
 - **100% Single-Object Arguments**: Every method accepts one options object (`{ tag, ... }`, `{ target, ... }`, `{ name, handler }`). Zero argument order to memorize.
 - **`h()` ↔ `render()` Symmetry**: Creating an element (`h({ tag, text, children, class, ... })`) and updating it (`render({ target, text, children, class, ... })`) share the exact same flat keys.
-- **Core + Optional Extensions**: Keep UI/DOM pure in the 4.9 KB core (`element`, `component`, `event`, `data`), and plug in `mw.store` or your own extensions via `mw.use()` only when needed.
+- **Core + Optional Extensions**: Keep UI/DOM pure in the 4.8 KB core (`element`, `component`, `event`, `data`), and plug in `mw.store` or your own extensions via `mw.use()` only when needed.
 - **Safe by Default**: `textContent` by default, automatic XSS attribute/URL blocking, and automatic event/subscription cleanup via `clear`, `destroy`, and DOM `owner`.
 
 ---
@@ -160,22 +160,23 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## Module Details
 
-### `mw.element` Props
+### `mw.element` Props & `render()` Patch Semantics
 Pass all attributes, DOM properties, children, and listeners directly at top level (shared with `mw.component.render`):
+- **Patch semantics**: `render({ target, ... })` patches only the keys you pass (existing `style` properties and attributes are preserved unless explicitly cleared with `null`; `class` replaces the `class` attribute, while `classToggle` merges individual class tokens).
 - `tag` *(only for `h`/`svg`)*: Tag name (required)
 - `class`: String, nested conditional array `['btn', active && 'on']`, or `{ active: true }` map
 - `classToggle`: `{ hidden: isHidden }` (toggles tokens while preserving other classes)
-- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }` (auto-adds `px` except unitless properties and CSS variables)
+- `style`: `{ width: '120px', 'font-size': '14px', opacity: 0.8, '--accent': 'blue' }` (passed straight to CSS with no implicit unit guessing)
 - `text` / `children`: `textContent` string or single/array child nodes
-- `onClick`, `onInput`, `onSubmit`, ...: Event listeners (supports `{ handler, options }`; pass `null` on `render` to remove)
+- `onClick`, `onInput`, `onKeyDown`, ...: Event listeners (lowercased to standard DOM event names, e.g. `onKeyDown` → `keydown`; supports `{ handler, options }`, pass `null` on `render` to remove; for case-sensitive custom events use `delegate` or `addEventListener`)
 - `delegate`: `{ 'click button.del': (e, matched) => ... }`
 - DOM properties (`checked`, `selected`, `multiple`, `indeterminate`, `value`) and `ref: (el) => ...`
 - Any other key (`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, etc.) is applied as an attribute
 
 ### `mw.data` Controls
-Automatically binds `[data-mw-bind], input[name], select[name], textarea[name]`:
+Automatically binds `[data-mw-bind], input[name], select[name], textarea[name]` (includes `disabled` and `hidden` inputs; `reset()` clears them as well so CRUD edit→create flows do not leak stale values):
 - Single checkbox → `boolean`; multiple checkboxes sharing a `name` → `string[]`
-- Radio buttons → checked value; `<select multiple>` → `string[]`; `<input type="file">` → `FileList`
+- Radio buttons → checked value (or `null` when none selected); `<select multiple>` → `string[]`; `<input type="file">` → `FileList`
 - `coerce: true` converts `input[type="number" | "range"]` to finite `number` (or `null` when empty)
 - Non-form elements with `data-mw-bind` bind to `textContent`
 

@@ -84,7 +84,6 @@
                 let cmp;
                 if (typeof a === 'number' && typeof b === 'number') cmp = a < b ? -1 : (a > b ? 1 : 0);
                 else if (typeof a === 'boolean' && typeof b === 'boolean') cmp = (a ? 1 : 0) - (b ? 1 : 0);
-                else if (a instanceof Date && b instanceof Date) cmp = a.getTime() - b.getTime();
                 else {
                     const sa = String(a);
                     const sb = String(b);

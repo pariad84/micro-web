@@ -4,10 +4,10 @@ All notable changes to `micro-web` are documented in this file.
 
 ## [1.0.0] - 2026-12-05
 
-Clean-slate redesign focused on radical simplicity, modular separation, and 100% single-object API (~4.9 KB core + ~2.4 KB store extension min+gzip):
+Clean-slate redesign focused on radical simplicity, modular separation, and 100% single-object API (~4.8 KB core + ~2.4 KB store extension min+gzip):
 
 - **100% Single-Object API**: Every method across core and extensions accepts one options object (`{ tag, ... }`, `{ target, ... }`, `{ name, handler, ... }`, `{ key }`, `{ id, patch }`, `{ plugin, options? }`).
-- **Core (`mw.js` — 4.9 KB gzip / 4.4 KB brotli)**:
+- **Core (`mw.js` — 4.8 KB gzip / 4.3 KB brotli)**:
   - **`mw.element` (`h`, `svg`)**: Unified flat spec with conditional `class`, `classToggle`, `style`, `on*`, `delegate`, `ref`, DOM props, and built-in XSS protection.
   - **`mw.component` (`render`, `clear`, `destroy`)**: Single `render()` entry point sharing the exact same flat keys as `h()` (`{ target, text, children, classToggle, ... }`) plus unkeyed/keyed list rendering (`{ target, items, create, key?, empty? }` where `create` returns `Node` or `{ el, update }` for zero-`querySelector` row closures).
   - **`mw.event` (`on`, `off`, `emit`)**: Pub/sub bus with trailing wildcards (`store:*`, `*`), registration-order execution, and automatic DOM `owner` cleanup.

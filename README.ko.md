@@ -1,20 +1,20 @@
 # micro-web (`mw.js` v1.0.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
 
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
+| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
 | `mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
 ## 설계 원칙
 
 - **100% 단일 오브젝트 인자**: 모든 메소드가 `{ tag, ... }`, `{ target, ... }`, `{ name, handler }`처럼 하나의 옵션 객체만 받습니다. 인자 순서를 외울 필요가 없습니다.
 - **`h()` ↔ `render()` 완전 대칭**: 요소를 만들 때(`h({ tag, text, children, class, ... })`)와 수정할 때(`render({ target, text, children, class, ... })`)의 키 구조가 100% 같습니다.
-- **코어 + 선택 확장팩**: 4.9 KB 코어는 순수 UI/DOM(`element`, `component`, `event`, `data`)에 집중하고, 저장소(`mw.store`)나 커스텀 기능은 필요할 때만 `mw.use()`로 연결합니다.
+- **코어 + 선택 확장팩**: 4.8 KB 코어는 순수 UI/DOM(`element`, `component`, `event`, `data`)에 집중하고, 저장소(`mw.store`)나 커스텀 기능은 필요할 때만 `mw.use()`로 연결합니다.
 - **기본 내장 안전장치**: `textContent` 기본 사용, 위험한 URL·인라인 `on*`·`srcdoc` 자동 차단, `clear`/`destroy`/`owner`를 통한 리스너·구독 자동 정리.
 
 ---
@@ -161,22 +161,23 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## 모듈 상세
 
-### `mw.element` 옵션 (`mw.component.render`와 공유)
-모든 속성·DOM 프로퍼티·자식·이벤트를 최상위에 바로 적습니다:
+### `mw.element` 옵션 및 `render()` 패치 의미론
+모든 속성·DOM 프로퍼티·자식·이벤트를 최상위에 바로 적습니다 (`mw.component.render`와 공유):
+- **부분 패치 의미론**: `render({ target, ... })`는 전달한 키만 갱신합니다(기존 `style` 속성이나 HTML 속성은 `null`로 명시해야 제거됨. `class`는 전체 교체, `classToggle`은 개별 토큰 병합).
 - `tag` *(`h`/`svg` 전용)*: 태그 이름 (필수)
 - `class`: 문자열, 조건부 배열 `['btn', active && 'on']`, `{ active: true }` 객체
 - `classToggle`: `{ hidden: isHidden }` (기존 클래스 유지하며 토글)
-- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }` (단위 없는 속성·CSS 변수 제외 자동 `px`)
+- `style`: `{ width: '120px', 'font-size': '14px', opacity: 0.8, '--accent': 'blue' }` (임의 단위 변환 없이 CSS 값 그대로 적용)
 - `text` / `children`: `textContent` 문자열 또는 단일/배열 자식 노드
-- `onClick`, `onInput`, `onSubmit` 등 이벤트 핸들러 (`{ handler, options }` 지원, `render` 시 `null`로 개별 해제)
+- `onClick`, `onInput`, `onKeyDown` 등 이벤트 핸들러 (표준 DOM 이벤트에 맞춰 소문자 변환, 예: `onKeyDown` → `keydown`. `{ handler, options }` 지원, `render` 시 `null`로 개별 해제. 대소문자 구분 커스텀 이벤트는 `delegate`나 `addEventListener` 사용)
 - `delegate`: `{ 'click button.del': (e, matched) => ... }`
 - DOM 프로퍼티 (`checked`, `selected`, `multiple`, `indeterminate`, `value`) 및 `ref: (el) => ...`
 - 그 외 모든 키(`id`, `name`, `type`, `data-*`, `aria-*`, `disabled` 등)는 HTML/SVG 속성으로 직접 적용
 
 ### `mw.data` 지원 컨트롤
-`[data-mw-bind], input[name], select[name], textarea[name]`을 자동 인식합니다:
+`[data-mw-bind], input[name], select[name], textarea[name]`을 자동 인식합니다 (`disabled`·`hidden` 입력도 포함되며, CRUD 수정→신규 전환 시 잔존 ID 방지를 위해 `reset()` 시 함께 초기화됩니다):
 - 단일 체크박스 → `boolean` / 같은 `name`의 멀티 체크박스 → `string[]`
-- 라디오 → 선택된 `value` / `<select multiple>` → `string[]` / `<input type="file">` → `FileList`
+- 라디오 → 선택된 `value` (미선택 시 `null`) / `<select multiple>` → `string[]` / `<input type="file">` → `FileList`
 - `coerce: true` 시 `input[type="number" | "range"]`를 유한 숫자로 변환 (빈 값은 `null`)
 - `data-mw-bind`가 붙은 일반 요소는 `textContent`로 입출력
 

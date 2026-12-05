@@ -248,7 +248,7 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
             'data-id': 42,
             'aria-pressed': true,
             disabled: false,
-            style: { width: 120, opacity: 0.8, '--accent': 'blue' },
+            style: { width: '120px', 'font-size': '14px', opacity: 0.8, '--accent': 'blue' },
             text: 'Save'
         });
 
@@ -259,9 +259,13 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
         assert.equal(btn.getAttribute('aria-pressed'), 'true');
         assert.equal(btn.hasAttribute('disabled'), false);
         assert.equal(btn.style.width, '120px');
+        assert.equal(btn.style.getPropertyValue('font-size'), '14px');
         assert.equal(btn.style.opacity, 0.8);
         assert.equal(btn.style.getPropertyValue('--accent'), 'blue');
         assert.equal(btn.textContent, 'Save');
+
+        const fileInp = h({ tag: 'input', type: 'file', value: 'ignored.txt' });
+        assert.equal(fileInp.value, '');
 
         const link = h({ tag: 'a', href: 'https://example.com', target: '_blank', text: 'Link' });
         assert.equal(link.getAttribute('target'), '_blank');
@@ -337,6 +341,7 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
         assert.deepEqual(hits, [delBtn]);
 
         component.destroy({ target: list });
+        assert.equal(list.hasAttribute('data-mw-managed'), false);
         list.dispatchEvent({ type: 'click', target: delBtn });
         assert.equal(hits.length, 1);
     });
@@ -530,6 +535,7 @@ describe('mw.data — DOM <-> Data binding (get, set, reset)', () => {
             price: null,
             agree: false,
             tags: [],
+            plan: null,
             status: '',
             roles: []
         });
