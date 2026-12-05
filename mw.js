@@ -342,12 +342,12 @@
         }
 
         function clearUnretained(parent, retained) {
-            const meta = parent && metaMap.get(parent);
-            if (meta && meta.keyedNodes) meta.keyedNodes.clear();
             if (retained.size === 0) {
                 mw.component.clear({ target: parent });
                 return;
             }
+            const meta = parent && metaMap.get(parent);
+            if (meta && meta.keyedNodes) meta.keyedNodes.clear();
             if (typeof parent.querySelectorAll === 'function') {
                 const children = parent.querySelectorAll(MANAGED_SELECTOR);
                 for (let i = children.length - 1; i >= 0; i--) {
@@ -380,23 +380,10 @@
             for (let i = 0; i < entries.length; i++) {
                 if (entries[i][1]) { hasAdditions = true; break; }
             }
-            const existing = metaMap.get(el);
-            if (!hasAdditions) {
-                if (existing && existing.eventOffs) {
-                    for (let i = 0; i < entries.length; i++) {
-                        const type = entries[i][0];
-                        const prevOff = existing.eventOffs.get(type);
-                        if (prevOff) {
-                            prevOff();
-                            existing.eventOffs.delete(type);
-                        }
-                    }
-                }
-                return;
-            }
-
-            const meta = ensureMeta(el);
+            const meta = hasAdditions ? ensureMeta(el) : metaMap.get(el);
+            if (!meta) return;
             if (!meta.eventOffs) {
+                if (!hasAdditions) return;
                 meta.eventOffs = new Map();
                 meta.cleanups.push(function() {
                     meta.eventOffs.forEach(function(off) { off(); });
@@ -443,16 +430,14 @@
                 valid.push([parsed[1], listener, options]);
             }
 
-            if (valid.length === 0) {
-                if (isUpdate) {
-                    const existing = metaMap.get(el);
-                    if (existing && existing.delegateOffs) {
-                        existing.delegateOffs.forEach(function(f) { f(); });
-                        existing.delegateOffs = [];
-                    }
+            if (isUpdate) {
+                const existing = metaMap.get(el);
+                if (existing && existing.delegateOffs) {
+                    existing.delegateOffs.forEach(function(f) { f(); });
+                    existing.delegateOffs = [];
                 }
-                return;
             }
+            if (valid.length === 0) return;
 
             const meta = ensureMeta(el);
             if (!meta.delegateOffs) {
@@ -461,10 +446,6 @@
                     meta.delegateOffs.forEach(function(f) { f(); });
                     meta.delegateOffs = [];
                 });
-            }
-            if (isUpdate) {
-                meta.delegateOffs.forEach(function(f) { f(); });
-                meta.delegateOffs = [];
             }
             for (let i = 0; i < valid.length; i++) {
                 const [type, listener, options] = valid[i];
@@ -495,7 +476,7 @@
             const keys = Object.keys(props);
             for (let i = 0; i < keys.length; i++) {
                 const k = keys[i];
-                if (RESERVED_KEYS[k]) continue;
+                if (RESERVED_KEYS[k] || (isUpdate && k === 'target')) continue;
                 const val = props[k];
                 if (DOM_PROPS[k]) {
                     el[k] = val;
@@ -546,18 +527,6 @@
             return el;
         }
 
-        function replaceContent(parent, content) {
-            const list = Array.isArray(content) ? content : [content];
-            const retained = new Set();
-            collectRetained(parent, list, retained);
-            clearUnretained(parent, retained);
-
-            const frag = document.createDocumentFragment();
-            appendChildOf(frag, list);
-            if (frag.firstChild) parent.appendChild(frag);
-            return parent;
-        }
-
         // =====================================================================
         // 1. mw.element — Create HTML & SVG elements
         // =====================================================================
@@ -591,11 +560,10 @@
                     const updateFn = typeof opt.update === 'function' ? opt.update : null;
 
                     if (list.length === 0) {
-                        mw.component.clear({ target: target });
-                        if (opt.empty !== undefined && opt.empty !== null && opt.empty !== false) {
-                            const emptyContent = typeof opt.empty === 'function' ? opt.empty() : opt.empty;
-                            replaceContent(target, emptyContent);
-                        }
+                        const empty = (opt.empty !== undefined && opt.empty !== null && opt.empty !== false)
+                            ? (typeof opt.empty === 'function' ? opt.empty() : opt.empty)
+                            : null;
+                        applyProps(target, { children: empty }, true);
                         return [];
                     }
 
@@ -687,20 +655,8 @@
                 }
 
                 if (!target) return target;
-                if (hasOwn.call(opt, 'props') && isPlainObject(opt.props)) {
-                    applyProps(target, opt.props, true);
-                    return target;
-                }
-                const content = opt.content;
-                if (content === null || content === undefined || content === false) {
-                    mw.component.clear({ target: target });
-                    return target;
-                }
-                if (typeof content === 'string' || typeof content === 'number') {
-                    applyProps(target, { text: content }, true);
-                    return target;
-                }
-                return replaceContent(target, content);
+                applyProps(target, opt, true);
+                return target;
             },
 
             clear: function(opt) {
@@ -784,21 +740,12 @@
                 const list = store.get(name);
                 if (!list) return;
 
-                if (handler === undefined) {
-                    for (let i = 0; i < list.length; i++) {
-                        list[i].active = false;
-                        if (list[i].detachOwner) list[i].detachOwner();
-                    }
-                    store.delete(name);
-                    return;
-                }
-
                 const rest = [];
                 for (let i = 0; i < list.length; i++) {
                     const entry = list[i];
-                    if (entry.handler === handler) {
+                    if (handler === undefined || entry.handler === handler) {
                         entry.active = false;
-                        if (entry.detachOwner) entry.detachOwner();
+                        entry.detachOwner();
                     } else {
                         rest.push(entry);
                     }

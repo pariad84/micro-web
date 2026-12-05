@@ -242,6 +242,9 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
         assert.equal(btn.style.getPropertyValue('--accent'), 'blue');
         assert.equal(btn.textContent, 'Save');
 
+        const link = h({ tag: 'a', href: 'https://example.com', target: '_blank', text: 'Link' });
+        assert.equal(link.getAttribute('target'), '_blank');
+
         const chart = h({
             tag: 'svg',
             viewBox: '0 0 100 100',
@@ -287,13 +290,13 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
             text: 'Act'
         });
 
-        component.render({ target: btn, props: { onClick: () => log.push('click-2') } });
+        component.render({ target: btn, onClick: () => log.push('click-2') });
         btn.dispatchEvent({ type: 'click' });
         btn.dispatchEvent({ type: 'keydown' });
         assert.deepEqual(log, ['click-2', 'key-1']);
 
         log.length = 0;
-        component.render({ target: btn, props: { onClick: null } });
+        component.render({ target: btn, onClick: null });
         btn.dispatchEvent({ type: 'click' });
         btn.dispatchEvent({ type: 'keydown' });
         assert.deepEqual(log, ['key-1']);
@@ -323,15 +326,18 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
         component.clear({ target: document.body });
     });
 
-    it('handles element update, classToggle, text, single/array node replacement, and null clear', () => {
+    it('handles element update, classToggle, text, single/array children replacement, and null clear', () => {
         const host = h({ tag: 'div' });
-        component.render({ target: document.body, content: host });
+        component.render({ target: document.body, children: host });
 
         const btn = h({ tag: 'button', class: 'btn base', text: 'Idle' });
         component.render({
             target: btn,
-            props: { disabled: true, classToggle: { loading: true, base: false }, text: 'Busy' }
+            disabled: true,
+            classToggle: { loading: true, base: false },
+            text: 'Busy'
         });
+        assert.equal(btn.hasAttribute('target'), false);
         assert.equal(btn.hasAttribute('disabled'), true);
         assert.equal(btn.getAttribute('class'), 'btn loading');
         assert.equal(btn.textContent, 'Busy');
@@ -340,29 +346,29 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
         let clicks = 0;
         const kept = h({ tag: 'button', onClick: () => clicks++, text: 'Keep' });
         const dropped = h({ tag: 'span', text: 'Drop' });
-        component.render({ target: host, content: [kept, dropped] });
+        component.render({ target: host, children: [kept, dropped] });
         assert.equal(host.childNodes.length, 2);
 
         const added = h({ tag: 'em', text: 'New' });
-        component.render({ target: host, content: [added, kept] });
+        component.render({ target: host, children: [added, kept] });
         assert.deepEqual(host.childNodes, [added, kept]);
         kept.dispatchEvent({ type: 'click' });
         assert.equal(clicks, 1);
 
         // Text update and null clear
-        component.render({ target: host, content: 'Plain text' });
+        component.render({ target: host, text: 'Plain text' });
         assert.equal(host.textContent, 'Plain text');
 
-        component.render({ target: host, content: null });
+        component.render({ target: host, children: null });
         assert.equal(host.childNodes.length, 0);
     });
 
     it('renders component lists (unkeyed & keyed with minimal DOM moves + empty state)', () => {
         const ul = h({ tag: 'ul' });
-        component.render({ target: document.body, content: ul });
+        component.render({ target: document.body, children: ul });
 
         const createRow = (item) => h({ tag: 'li', 'data-id': item.id, text: item.title });
-        const updateRow = (el, item) => component.render({ target: el, content: item.title });
+        const updateRow = (el, item) => component.render({ target: el, text: item.title });
 
         // Empty state
         component.render({
@@ -395,7 +401,7 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
             items: [{ id: 1, title: 'A1' }, { id: 2, title: 'B1' }, { id: 3, title: 'C1' }],
             key: 'id',
             create: (item) => h({ tag: 'li', 'data-id': item.id, text: item.title }),
-            update: (el, item) => component.render({ target: el, content: item.title })
+            update: (el, item) => component.render({ target: el, text: item.title })
         });
         assert.equal(moves, 0);
         assert.equal(n2[0], n1[0]);

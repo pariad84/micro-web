@@ -64,15 +64,9 @@ export interface RenderListSpec<Item = unknown> {
     empty?: ElementChild | (() => ElementChild);
 }
 
-export interface RenderPropsSpec<T extends HTMLElement | SVGElement = HTMLElement | SVGElement> {
+export type RenderPatchSpec<T extends Node = Node> = ElementProps & {
     target: T;
-    props: ElementProps;
-}
-
-export interface RenderContentSpec<T extends Node = Node> {
-    target: T;
-    content?: ElementChild;
-}
+};
 
 export interface TargetSpec {
     target: Node | null | undefined;
@@ -80,8 +74,7 @@ export interface TargetSpec {
 
 export interface MwComponentModule {
     render<Item = unknown>(spec: RenderListSpec<Item>): Array<HTMLElement | SVGElement>;
-    render<T extends HTMLElement | SVGElement>(spec: RenderPropsSpec<T>): T;
-    render<T extends Node>(spec: RenderContentSpec<T>): T;
+    render<T extends Node>(spec: RenderPatchSpec<T>): T;
     clear(spec: TargetSpec): void;
     destroy(spec: TargetSpec): void;
 }

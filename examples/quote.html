@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web v1.0 — 견적서 계산기 (Core Only)</title>
+    <style>
+        :root {
+            --bg: #f6f7fb;
+            --card: #ffffff;
+            --ink: #181c25;
+            --muted: #667085;
+            --line: #e4e7ec;
+            --accent: #3b5bdb;
+            --accent-hover: #2f4bc4;
+            --accent-soft: #eef2ff;
+            --danger: #e03131;
+            --danger-soft: #fff5f5;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.5;
+            padding: 32px 16px 64px;
+        }
+        .wrap { max-width: 960px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .brand h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+        .badge {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent);
+            background: var(--accent-soft);
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+        .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+        .grid {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+        @media (max-width: 760px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+        }
+        .card h2 {
+            margin: 0 0 16px;
+            font-size: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .field { margin-bottom: 14px; }
+        .field label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        .row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 9px 11px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 14px;
+            color: var(--ink);
+            outline: none;
+            transition: border-color .15s;
+        }
+        input:focus { border-color: var(--accent); }
+        .check-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 14px 0 18px;
+            font-size: 14px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+        .btn-row { display: flex; gap: 8px; }
+        button {
+            font: inherit;
+            cursor: pointer;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            border-radius: 8px;
+            padding: 8px 13px;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background .15s, border-color .15s;
+        }
+        button:hover { background: var(--bg); }
+        button.primary {
+            flex: 1;
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        button.primary:hover { background: var(--accent-hover); }
+        button.primary.editing { background: #0ca678; border-color: #0ca678; }
+        button.ghost-danger { color: var(--danger); border-color: transparent; background: transparent; padding: 6px 8px; }
+        button.ghost-danger:hover { background: var(--danger-soft); }
+        .hidden { display: none !important; }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        @media (max-width: 560px) {
+            .summary { grid-template-columns: repeat(2, 1fr); }
+        }
+        .stat {
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .stat.total { background: var(--accent-soft); border-color: #c5d1ff; }
+        .stat .label { font-size: 12px; color: var(--muted); }
+        .stat .val {
+            font-size: 17px;
+            font-weight: 700;
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+        .stat.total .val { color: var(--accent); }
+
+        ul.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+        li.item {
+            display: grid;
+            grid-template-columns: 1fr auto auto auto;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--card);
+            transition: border-color .15s, background .15s;
+        }
+        li.item.editing { border-color: #0ca678; background: #f3fcf8; }
+        .item-title { font-weight: 600; font-size: 14px; }
+        .item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .qty-box { display: inline-flex; align-items: center; gap: 6px; }
+        .qty-box button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+        .qty-box .qty-val { min-width: 22px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .line-total {
+            min-width: 96px;
+            text-align: right;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        .actions { display: flex; align-items: center; gap: 4px; }
+        .empty {
+            text-align: center;
+            color: var(--muted);
+            padding: 40px 16px;
+            border: 1px dashed var(--line);
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: var(--ink);
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+            transition: opacity .2s, transform .2s;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <!-- 순수 코어 mw.min.js만 로드 (mw.store.js 미사용) -->
+    <script src="../mw.min.js"></script>
+    <script>
+        const { h, svg } = mw.element;
+        const { render } = mw.component;
+        const { on, emit } = mw.event;
+        const { get, set, reset } = mw.data;
+
+        // ---------------------------------------------------------------------
+        // 순수 메모리 상태 (mw.store 없이 일반 배열로 관리)
+        // ---------------------------------------------------------------------
+        let nextId = 1;
+        let editingId = null;
+        let items = [
+            { id: nextId++, name: 'UI/UX 디자인 시안', qty: 1, price: 800000, taxable: true },
+            { id: nextId++, name: '프론트엔드 퍼블리싱', qty: 2, price: 450000, taxable: true },
+            { id: nextId++, name: '도메인 등록 실비', qty: 1, price: 22000, taxable: false }
+        ];
+
+        const won = (n) => '₩' + Math.round(n).toLocaleString('ko-KR');
+        const formatRow = (item) => ({
+            name: item.name,
+            meta: `${won(item.price)} · ${item.taxable ? '부가세 10%' : '면세'}`,
+            qty: String(item.qty),
+            lineTotal: won(item.qty * item.price)
+        });
+
+        const trashIcon = () => h({
+            tag: 'svg',
+            width: 15,
+            height: 15,
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            'stroke-width': 2,
+            children: [
+                svg({ tag: 'polyline', points: '3 6 5 6 21 6' }),
+                svg({ tag: 'path', d: 'M19 6l-1 14H6L5 6' }),
+                svg({ tag: 'path', d: 'M10 11v6' }),
+                svg({ tag: 'path', d: 'M14 11v6' })
+            ]
+        });
+
+        // ---------------------------------------------------------------------
+        // UI 구성 (100% 단일 오브젝트 인자)
+        // ---------------------------------------------------------------------
+        const formTitle = h({ tag: 'span', text: '품목 추가' });
+        const submitBtn = h({ tag: 'button', type: 'submit', class: 'primary', text: '견적에 추가' });
+        const cancelBtn = h({
+            tag: 'button',
+            type: 'button',
+            class: 'hidden',
+            text: '취소',
+            onClick: () => exitEditMode()
+        });
+
+        const formEl = h({
+            tag: 'form',
+            onSubmit: (e) => {
+                e.preventDefault();
+                // mw.data.get({ coerce: true }) -> number input을 숫자로 자동 변환
+                const input = get({ target: formEl, coerce: true });
+                const name = (input.name || '').trim();
+                const qty = Math.max(1, Math.floor(input.qty || 1));
+                const price = Math.max(0, input.price || 0);
+                if (!name) {
+                    emit({ name: 'toast', payload: '품목명을 입력해 주세요.' });
+                    return;
+                }
+
+                if (editingId !== null) {
+                    items = items.map((it) => it.id === editingId
+                        ? { id: it.id, name, qty, price, taxable: Boolean(input.taxable) }
+                        : it
+                    );
+                    emit({ name: 'toast', payload: `"${name}" 품목을 수정했습니다.` });
+                    exitEditMode();
+                } else {
+                    items = [...items, { id: nextId++, name, qty, price, taxable: Boolean(input.taxable) }];
+                    emit({ name: 'toast', payload: `"${name}" 품목을 추가했습니다.` });
+                    resetFormDefaults();
+                }
+                emit({ name: 'quote:change', payload: items });
+            },
+            children: [
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', for: 'f-name', text: '품목명' }),
+                        h({ tag: 'input', id: 'f-name', name: 'name', type: 'text', placeholder: '예: 반응형 웹 개발', required: true })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', for: 'f-qty', text: '수량' }),
+                                h({ tag: 'input', id: 'f-qty', name: 'qty', type: 'number', min: 1, value: 1 })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', for: 'f-price', text: '단가 (원)' }),
+                                h({ tag: 'input', id: 'f-price', name: 'price', type: 'number', min: 0, step: 1000, placeholder: '100000' })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'label',
+                    class: 'check-row',
+                    children: [
+                        h({ tag: 'input', name: 'taxable', type: 'checkbox', checked: true }),
+                        h({ tag: 'span', text: '부가세 10% 과세 품목' })
+                    ]
+                }),
+                h({ tag: 'div', class: 'btn-row', children: [submitBtn, cancelBtn] })
+            ]
+        });
+
+        const statCard = (label, bindKey, extraClass) => h({
+            tag: 'div',
+            class: ['stat', extraClass],
+            children: [
+                h({ tag: 'div', class: 'label', text: label }),
+                h({ tag: 'div', class: 'val', 'data-mw-bind': bindKey, text: '-' })
+            ]
+        });
+
+        const summaryEl = h({
+            tag: 'div',
+            class: 'summary',
+            children: [
+                statCard('품목 수', 'count'),
+                statCard('공급가액', 'subtotal'),
+                statCard('부가세 (10%)', 'tax'),
+                statCard('총 합계', 'total', 'total')
+            ]
+        });
+
+        // delegate로 행 내부 모든 버튼 이벤트를 컨테이너 1곳에서 처리
+        const listEl = h({
+            tag: 'ul',
+            class: 'items',
+            delegate: {
+                'click button[data-act]': (_e, btn) => {
+                    const act = btn.getAttribute('data-act');
+                    const rowEl = btn.closest('li');
+                    const id = Number(rowEl && rowEl.getAttribute('data-id'));
+                    const target = items.find((it) => it.id === id);
+                    if (!target) return;
+
+                    if (act === 'inc') {
+                        items = items.map((it) => it.id === id ? { ...it, qty: it.qty + 1 } : it);
+                    } else if (act === 'dec') {
+                        items = items.map((it) => it.id === id ? { ...it, qty: Math.max(1, it.qty - 1) } : it);
+                    } else if (act === 'edit') {
+                        enterEditMode(target);
+                        return;
+                    } else if (act === 'del') {
+                        items = items.filter((it) => it.id !== id);
+                        if (editingId === id) exitEditMode();
+                        emit({ name: 'toast', payload: `"${target.name}" 품목을 삭제했습니다.` });
+                    }
+                    emit({ name: 'quote:change', payload: items });
+                }
+            }
+        });
+
+        const toastEl = h({ tag: 'div', class: 'toast' });
+
+        // ---------------------------------------------------------------------
+        // 헬퍼 함수 (mw.data.set / reset + mw.component.render props 패치)
+        // ---------------------------------------------------------------------
+        function resetFormDefaults() {
+            reset({ target: formEl });
+            set({ target: formEl, values: { qty: 1, taxable: true } });
+        }
+
+        function enterEditMode(item) {
+            editingId = item.id;
+            set({ target: formEl, values: item });
+            render({ target: formTitle, text: `품목 수정 (#${item.id})` });
+            render({ target: submitBtn, text: '수정 완료', classToggle: { editing: true } });
+            render({ target: cancelBtn, classToggle: { hidden: false } });
+            emit({ name: 'quote:change', payload: items });
+        }
+
+        function exitEditMode() {
+            editingId = null;
+            resetFormDefaults();
+            render({ target: formTitle, text: '품목 추가' });
+            render({ target: submitBtn, text: '견적에 추가', classToggle: { editing: false } });
+            render({ target: cancelBtn, classToggle: { hidden: true } });
+            emit({ name: 'quote:change', payload: items });
+        }
+
+        // ---------------------------------------------------------------------
+        // 이벤트 구독 (mw.event.on + owner 자동 정리)
+        // ---------------------------------------------------------------------
+        on({
+            name: 'quote:change',
+            owner: summaryEl,
+            handler: (rows) => {
+                const subtotal = rows.reduce((sum, it) => sum + it.qty * it.price, 0);
+                const tax = rows.reduce((sum, it) => sum + (it.taxable ? it.qty * it.price * 0.1 : 0), 0);
+                // mw.data.set으로 [data-mw-bind] 요약 카드 일괄 갱신
+                set({
+                    target: summaryEl,
+                    values: {
+                        count: `${rows.length}건`,
+                        subtotal: won(subtotal),
+                        tax: won(tax),
+                        total: won(subtotal + tax)
+                    }
+                });
+            }
+        });
+
+        on({
+            name: 'quote:change',
+            owner: listEl,
+            handler: (rows) => {
+                // key 기반 렌더링: 수량/수정 상태 변경 시 기존 <li> 노드를 재사용하며 최소 DOM 갱신
+                render({
+                    target: listEl,
+                    items: rows,
+                    key: 'id',
+                    create: (item) => {
+                        const row = h({
+                            tag: 'li',
+                            class: ['item', item.id === editingId && 'editing'],
+                            'data-id': item.id,
+                            children: [
+                                h({
+                                    tag: 'div',
+                                    children: [
+                                        h({ tag: 'div', class: 'item-title', 'data-mw-bind': 'name' }),
+                                        h({ tag: 'div', class: 'item-meta', 'data-mw-bind': 'meta' })
+                                    ]
+                                }),
+                                h({
+                                    tag: 'div',
+                                    class: 'qty-box',
+                                    children: [
+                                        h({ tag: 'button', type: 'button', 'data-act': 'dec', text: '−', 'aria-label': '수량 감소' }),
+                                        h({ tag: 'span', class: 'qty-val', 'data-mw-bind': 'qty' }),
+                                        h({ tag: 'button', type: 'button', 'data-act': 'inc', text: '+', 'aria-label': '수량 증가' })
+                                    ]
+                                }),
+                                h({ tag: 'div', class: 'line-total', 'data-mw-bind': 'lineTotal' }),
+                                h({
+                                    tag: 'div',
+                                    class: 'actions',
+                                    children: [
+                                        h({ tag: 'button', type: 'button', 'data-act': 'edit', text: '수정' }),
+                                        h({ tag: 'button', type: 'button', class: 'ghost-danger', 'data-act': 'del', 'aria-label': '삭제', children: trashIcon() })
+                                    ]
+                                })
+                            ]
+                        });
+                        set({ target: row, values: formatRow(item) });
+                        return row;
+                    },
+                    update: (el, item) => {
+                        set({ target: el, values: formatRow(item) });
+                        render({ target: el, classToggle: { editing: item.id === editingId } });
+                    },
+                    empty: () => h({ tag: 'li', class: 'empty', text: '등록된 품목이 없습니다. 왼쪽 폼에서 품목을 추가해 보세요.' })
+                });
+            }
+        });
+
+        let toastTimer = null;
+        on({
+            name: 'toast',
+            owner: toastEl,
+            handler: (msg) => {
+                render({ target: toastEl, text: msg, classToggle: { show: true } });
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    render({ target: toastEl, classToggle: { show: false } });
+                }, 2000);
+            }
+        });
+
+        // ---------------------------------------------------------------------
+        // 마운트 및 초기 렌더
+        // ---------------------------------------------------------------------
+        const applyPreset = (preset) => {
+            set({ target: formEl, values: preset });
+            emit({ name: 'toast', payload: `"${preset.name}" 샘플 값을 채웠습니다.` });
+        };
+
+        render({
+            target: document.getElementById('app'),
+            children: [
+                h({
+                    tag: 'header',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'brand',
+                            children: [
+                                h({ tag: 'h1', text: '견적서 계산기' }),
+                                h({ tag: 'span', class: 'badge', text: 'mw.js Core Only · 5 KB' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'presets',
+                            children: [
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    text: '+ 샘플: 서버 구축',
+                                    onClick: () => applyPreset({ name: '클라우드 서버 구축', qty: 1, price: 350000, taxable: true })
+                                }),
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    text: '+ 샘플: SSL 인증서(면세)',
+                                    onClick: () => applyPreset({ name: 'SSL 인증서 발급 실비', qty: 1, price: 55000, taxable: false })
+                                }),
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    text: '전체 비우기',
+                                    onClick: () => {
+                                        items = [];
+                                        exitEditMode();
+                                        emit({ name: 'toast', payload: '견적 품목을 모두 비웠습니다.' });
+                                    }
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'grid',
+                    children: [
+                        h({
+                            tag: 'section',
+                            class: 'card',
+                            children: [
+                                h({ tag: 'h2', children: formTitle }),
+                                formEl
+                            ]
+                        }),
+                        h({
+                            tag: 'section',
+                            class: 'card',
+                            children: [
+                                h({ tag: 'h2', text: '견적 내역' }),
+                                summaryEl,
+                                listEl
+                            ]
+                        })
+                    ]
+                }),
+                toastEl
+            ]
+        });
+
+        emit({ name: 'quote:change', payload: items });
+    </script>
+</body>
+</html>
