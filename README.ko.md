@@ -1,8 +1,14 @@
 # micro-web (`mw.js`)
 
+[![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.0%20KB-brightgreen.svg)](#)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
+
 빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~6.0 KB min+gzip`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
-[English Documentation (README.md)](./README.md)
+**[라이브 데모 바로 실행 (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md)
 
 | 번들 | 용량 |
 |---|---:|
@@ -30,10 +36,10 @@
 2. `insert`, `update`, `delete`, `clear`를 호출하면 자동으로 **`data:<key>`** 이벤트(예: `'data:todos'`)가 발행됩니다.
 3. 이 이벤트를 `mw.event.on`으로 구독해 화면 목록을 갱신하면 됩니다.
 
-### 브라우저 (`<script>`)
+### 브라우저 (`<script>` CDN 바로 사용)
 
 ```html
-<script src="./mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.2.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
@@ -71,7 +77,7 @@ import mw, { h, component, data, event, createInstance } from 'micro-web';
 const app = createInstance();
 ```
 
-빌드 없이 브라우저에서 바로 열어 실행해볼 수 있는 완성 예제는 [`examples/todo.html`](./examples/todo.html)에 있습니다.
+**[라이브 데모 페이지](https://pariad84.github.io/micro-web/examples/todo.html)**에서 바로 실행해 보거나, [`examples/todo.html`](./examples/todo.html)을 브라우저로 직접 열 수 있습니다.
 
 ---
 

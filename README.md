@@ -1,8 +1,14 @@
 # micro-web (`mw.js`)
 
+[![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.0%20KB-brightgreen.svg)](#)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
+
 A **zero-dependency micro UI & CRUD library** (~6.0 KB min+gzip) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
-[한국어 문서 (README.ko.md)](./README.ko.md)
+**[Live Demo (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md)
 
 | Bundle | Size |
 |---|---:|
@@ -32,10 +38,10 @@ It gives you **four simple building blocks** in one file:
 2. Whenever you call `insert`, `update`, `delete`, or `clear`, `mw.data` automatically emits a **`data:<key>`** event (for example, `'data:todos'`).
 3. Subscribe to that event with `mw.event.on` and re-render your list.
 
-### Browser (`<script>`)
+### Browser (`<script>` via CDN)
 
 ```html
-<script src="./mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.2.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
@@ -73,7 +79,7 @@ import mw, { h, component, data, event, createInstance } from 'micro-web';
 const app = createInstance();
 ```
 
-You can also open [`examples/todo.html`](./examples/todo.html) directly in a browser for a complete working CRUD demo.
+Try the **[Live Todo CRUD Demo](https://pariad84.github.io/micro-web/examples/todo.html)** or open [`examples/todo.html`](./examples/todo.html) directly in your browser.
 
 ---
 
