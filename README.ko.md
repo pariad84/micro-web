@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~6.6%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.9%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~6.6 KB min+gzip` / `5.9 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
+빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~6.9 KB min+gzip` / `6.1 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
 **[라이브 데모 바로 실행 (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
-| `mw.js` (원본 + JSDoc) | 57.3 KB |
-| `mw.min.js` (minify) | 19.5 KB |
-| `mw.min.js` (**gzip**) | **6.6 KB** |
-| `mw.min.js` (**brotli**) | **5.9 KB** |
+| `mw.js` (원본 + JSDoc) | 58.8 KB |
+| `mw.min.js` (minify) | 20.1 KB |
+| `mw.min.js` (**gzip**) | **6.9 KB** |
+| `mw.min.js` (**brotli**) | **6.1 KB** |
 
 ## 핵심 모듈 4가지
 
@@ -39,7 +39,7 @@
 ### 브라우저 (`<script>` CDN 바로 사용)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.1/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 

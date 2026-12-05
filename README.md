@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~6.6%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.9%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-A **zero-dependency micro UI & CRUD library** (~6.6 KB min+gzip / 5.9 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
+A **zero-dependency micro UI & CRUD library** (~6.9 KB min+gzip / 6.1 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
 **[Live Demo (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` (unminified + JSDoc) | 57.3 KB |
-| `mw.min.js` (minified) | 19.5 KB |
-| `mw.min.js` (**gzip**) | **6.6 KB** |
-| `mw.min.js` (**brotli**) | **5.9 KB** |
+| `mw.js` (unminified + JSDoc) | 58.8 KB |
+| `mw.min.js` (minified) | 20.1 KB |
+| `mw.min.js` (**gzip**) | **6.9 KB** |
+| `mw.min.js` (**brotli**) | **6.1 KB** |
 
 ## Why `micro-web`?
 
@@ -41,7 +41,7 @@ It gives you **four simple building blocks** in one file:
 ### Browser (`<script>` via CDN)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.1/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 

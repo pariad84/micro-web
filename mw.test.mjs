@@ -224,6 +224,7 @@ class MockElement extends MockNode {
 
 class MockStorage {
     constructor() { this.map = new Map(); }
+    get length() { return this.map.size; }
     getItem(k) { return this.map.has(k) ? this.map.get(k) : null; }
     setItem(k, v) { this.map.set(String(k), String(v)); }
     removeItem(k) { this.map.delete(String(k)); }
@@ -246,10 +247,10 @@ const { default: mw, element, h, event, component, data, createInstance, version
 // Test Suites
 // =========================================================================
 
-describe('mw.js v0.3.0 — Module & Exports', () => {
-    it('exports version 0.3.0 and all core modules via ESM without polluting globalThis', () => {
-        assert.equal(version, '0.3.0');
-        assert.equal(mw.version, '0.3.0');
+describe('mw.js v0.3.1 — Module & Exports', () => {
+    it('exports version 0.3.1 and all core modules via ESM without polluting globalThis', () => {
+        assert.equal(version, '0.3.1');
+        assert.equal(mw.version, '0.3.1');
         assert.equal(globalThis.mw, undefined);
         assert.equal(element, mw.element);
         assert.equal(h, mw.element.h);
@@ -304,6 +305,39 @@ describe('mw.element — DOM creation, patching, SVG, and URL security', () => {
         assert.equal(path.namespaceURI, 'http://www.w3.org/2000/svg');
         assert.equal(path.getAttribute('aria-hidden'), 'true');
         assert.equal(path.hasAttribute('disabled'), false);
+    });
+
+    it('resets SVG namespace for <foreignObject> children on both create() and patch()', () => {
+        const svg = element.create({
+            tagName: 'svg',
+            children: [
+                {
+                    tagName: 'foreignObject',
+                    children: [
+                        {
+                            tagName: 'div',
+                            children: [
+                                { tagName: 'svg', children: [{ tagName: 'circle' }] }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        });
+
+        const fo = svg.childNodes[0];
+        const htmlDiv = fo.childNodes[0];
+        const innerSvg = htmlDiv.childNodes[0];
+        const innerCircle = innerSvg.childNodes[0];
+
+        assert.equal(fo.namespaceURI, 'http://www.w3.org/2000/svg');
+        assert.equal(htmlDiv.namespaceURI, 'http://www.w3.org/1999/xhtml');
+        assert.equal(innerSvg.namespaceURI, 'http://www.w3.org/2000/svg');
+        assert.equal(innerCircle.namespaceURI, 'http://www.w3.org/2000/svg');
+
+        element.patch(fo, { children: [{ tagName: 'p', text: 'html-child' }] });
+        assert.equal(fo.childNodes[0].namespaceURI, 'http://www.w3.org/1999/xhtml');
+        assert.equal(fo.childNodes[0].tagName, 'P');
     });
 
     it('blocks unsafe javascript: and vbscript: URLs in href/src/action/formaction', () => {
@@ -665,6 +699,34 @@ describe('mw.component — Batch mounting via DocumentFragment & lifecycle', () 
         component.replaceChildren(container, [a, b]);
         assert.equal(appendCalls, 1);
         assert.deepEqual(mounted, ['a', 'b']);
+    });
+
+    it('replaceChildren() preserves reused existing children while cleaning up removed siblings', () => {
+        const logs = [];
+        let clicks = 0;
+
+        const kept = h('button', { onClick: () => clicks++ }, 'keep');
+        component.onMount(kept, () => logs.push('mount:kept'));
+        component.onDestroy(kept, () => logs.push('destroy:kept'));
+
+        const removed = h('span', 'drop');
+        component.onMount(removed, () => logs.push('mount:removed'));
+        component.onDestroy(removed, () => logs.push('destroy:removed'));
+
+        const container = h('div');
+        component.mount(container, document.body);
+        component.replaceChildren(container, [kept, removed]);
+        assert.deepEqual(logs, ['mount:kept', 'mount:removed']);
+
+        const added = h('em', 'new');
+        component.onMount(added, () => logs.push('mount:added'));
+
+        component.replaceChildren(container, [added, kept]);
+        assert.deepEqual(container.childNodes, [added, kept]);
+        assert.deepEqual(logs, ['mount:kept', 'mount:removed', 'destroy:removed', 'mount:added']);
+
+        kept.dispatchEvent({ type: 'click' });
+        assert.equal(clicks, 1, 'Expected kept child listener to survive replaceChildren()');
     });
 
     it('swap() preserves a descendant newEl when replacing its ancestor oldEl', () => {
@@ -1148,5 +1210,90 @@ describe('mw.data — Queries, adapters, interceptors, corrupt backup, and memor
         data.use('remote-count', { count: () => 42 });
         assert.equal(await data.count({ key: 'remote-count' }), 42);
         data.use('remote-count', null);
+    });
+
+    it('keeps ctx.key and ctx.opt.key synchronized as a single source of truth in interceptors', async () => {
+        const emitted = [];
+        event.on({ name: 'data:*', handler: (payload) => emitted.push(payload.key) });
+
+        // Rewriting ctx.key updates ctx.opt.key for storage & events without mutating caller opt
+        const off1 = data.intercept((ctx, next) => {
+            if (ctx.key === 'legacy') ctx.key = 'v2_items';
+            return next();
+        });
+        const callerOpt = { key: 'legacy', data: { name: 'A' } };
+        await data.insert(callerOpt);
+        off1();
+        assert.equal(callerOpt.key, 'legacy', 'Caller option object should not be mutated');
+        assert.equal(localStorage.getItem('mw:legacy'), null);
+        assert.equal((await data.select({ key: 'v2_items' })).length, 1);
+        assert.equal((await data.select({ key: 'legacy' })).length, 0);
+        assert.deepEqual(emitted, ['v2_items']);
+
+        // Rewriting ctx.opt with a new key updates ctx.key and routes consistently
+        const off2 = data.intercept((ctx, next) => {
+            if (ctx.opt.key === 'alias') {
+                ctx.opt = { ...ctx.opt, key: 'canonical' };
+            }
+            assert.equal(ctx.key, 'canonical');
+            return next();
+        });
+        await data.insert({ key: 'alias', data: { name: 'B' } });
+        off2();
+        assert.equal(localStorage.getItem('mw:alias'), null);
+        assert.equal((await data.select({ key: 'canonical' })).length, 1);
+        assert.deepEqual(emitted, ['v2_items', 'canonical']);
+    });
+
+    it('treats QuotaExceededError on non-empty localStorage as available (allowing reads/deletes), but falls back when empty', async () => {
+        const origStorage = globalThis.localStorage;
+        const origWarn = console.warn;
+        const warnings = [];
+        console.warn = (msg) => warnings.push(msg);
+
+        try {
+            // Case 1: localStorage is full (length > 0) — probe setItem fails with QuotaExceededError
+            const fullMap = new Map([['mw:existing', JSON.stringify({ seq: 1, rows: [{ id: 1, data: { text: 'saved' } }] })]]);
+            globalThis.localStorage = {
+                get length() { return fullMap.size; },
+                getItem(k) { return fullMap.has(k) ? fullMap.get(k) : null; },
+                setItem() {
+                    const err = new Error('Quota exceeded');
+                    err.name = 'QuotaExceededError';
+                    throw err;
+                },
+                removeItem(k) { fullMap.delete(k); }
+            };
+
+            const fullInst = createInstance();
+            const rows = await fullInst.data.select({ key: 'existing' });
+            assert.equal(rows.length, 1);
+            assert.equal(rows[0].data.text, 'saved');
+            assert.equal(warnings.length, 0, 'Should not fall back to memory when existing localStorage is full');
+
+            await fullInst.data.clear({ key: 'existing' });
+            assert.equal(fullMap.has('mw:existing'), false);
+
+            // Case 2: empty storage throwing QuotaExceededError (e.g. legacy private mode) still falls back to memory
+            globalThis.localStorage = {
+                length: 0,
+                getItem() { return null; },
+                setItem() {
+                    const err = new Error('Quota exceeded');
+                    err.name = 'QuotaExceededError';
+                    throw err;
+                },
+                removeItem() {}
+            };
+
+            const privInst = createInstance();
+            const inserted = await privInst.data.insert({ key: 'notes', data: { ok: true } });
+            assert.equal(inserted.id, 1);
+            assert.equal((await privInst.data.select({ key: 'notes' })).length, 1);
+            assert.equal(warnings.length, 1);
+        } finally {
+            globalThis.localStorage = origStorage;
+            console.warn = origWarn;
+        }
     });
 });

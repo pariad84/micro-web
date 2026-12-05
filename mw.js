@@ -1,5 +1,5 @@
 /**
- * mw.js v0.3.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
+ * mw.js v0.3.1 (Micro Web) — Zero-dependency micro UI & CRUD interface library
  * Core modules: mw.element, mw.event, mw.component, mw.data (Built-in localStorage + Memory Fallback)
  */
 
@@ -73,7 +73,7 @@
 (function(global) {
     'use strict';
 
-    const VERSION = '0.3.0';
+    const VERSION = '0.3.1';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     // Guard against duplicate browser <script> loads while avoiding global pollution in CJS/ESM
@@ -489,6 +489,12 @@
         if (typeof opt.ref === 'function') opt.ref(el);
     }
 
+    function getChildNamespace(el, ns) {
+        if (ns !== SVG_NS) return ns;
+        const tag = el && typeof el.tagName === 'string' ? el.tagName.toLowerCase() : '';
+        return tag === 'foreignobject' ? null : SVG_NS;
+    }
+
     function buildElement(opt, inheritedNs) {
         if (!opt || !opt.tagName) {
             throw new Error('mw.element.create needs a tagName');
@@ -498,7 +504,7 @@
             ? document.createElementNS(ns, opt.tagName)
             : document.createElement(opt.tagName);
 
-        applyElementOptions(el, opt, ns, false);
+        applyElementOptions(el, opt, getChildNamespace(el, ns), false);
 
         if (opt.parent) {
             opt.parent.appendChild(el);
@@ -556,7 +562,7 @@
          */
         patch: function(el, opt = {}) {
             if (!el) return el;
-            const ns = el.namespaceURI === SVG_NS ? SVG_NS : null;
+            const ns = el.namespaceURI === SVG_NS ? getChildNamespace(el, SVG_NS) : null;
             applyElementOptions(el, opt || {}, ns, true);
             return el;
         }
@@ -918,9 +924,14 @@
 
         replaceChildren: function(parent, nodes) {
             if (!parent) return parent;
-            mw.component.clear(parent);
 
             const list = nodes || [];
+            const retained = new Set();
+            if (list.length > 0) {
+                collectRetainedNodes(parent, list, retained);
+            }
+            clearUnretainedChildren(parent, retained);
+
             if (list.length === 0) return parent;
 
             const frag = document.createDocumentFragment();
@@ -949,7 +960,7 @@
             if (list.length === 0) {
                 if (extra && extra.empty !== undefined && extra.empty !== null && extra.empty !== false) {
                     const emptyContent = typeof extra.empty === 'function' ? extra.empty() : extra.empty;
-                    const ns = parent.namespaceURI === SVG_NS ? SVG_NS : null;
+                    const ns = parent.namespaceURI === SVG_NS ? getChildNamespace(parent, SVG_NS) : null;
                     const frag = document.createDocumentFragment();
                     appendChildOf(frag, emptyContent, ns);
                     const mountTargets = collectMountTargets(frag);
@@ -1015,6 +1026,14 @@
         return storagePrefix + key;
     }
 
+    function isQuotaExceededError(error) {
+        if (!error) return false;
+        return error.name === 'QuotaExceededError'
+            || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+            || error.code === 22
+            || error.code === 1014;
+    }
+
     function checkLocalStorage() {
         if (storageChecked) return canUseLocal;
         storageChecked = true;
@@ -1024,8 +1043,12 @@
             localStorage.removeItem(testKey);
             canUseLocal = true;
         } catch (error) {
-            canUseLocal = false;
-            console.warn('[mw.data] localStorage unavailable (' + (error && error.name) + '), falling back to in-memory storage');
+            if (isQuotaExceededError(error) && typeof localStorage !== 'undefined' && localStorage.length > 0) {
+                canUseLocal = true;
+            } else {
+                canUseLocal = false;
+                console.warn('[mw.data] localStorage unavailable (' + (error && error.name) + '), falling back to in-memory storage');
+            }
         }
         return canUseLocal;
     }
@@ -1236,17 +1259,27 @@
 
     async function runDataAction(action, opt, emitOnSuccess) {
         const safeOpt = opt || {};
+        let finalKey = safeOpt.key;
+        let finalOpt = safeOpt;
+        let activeCtx = null;
         try {
             if (typeof safeOpt.key !== 'string' || safeOpt.key === '') {
                 throw new Error('mw.data.' + action + ': "key" must be a non-empty string');
             }
 
             let result;
-            let finalKey = safeOpt.key;
-            let finalOpt = safeOpt;
 
             if (interceptors.length > 0) {
-                const ctx = { action: action, key: safeOpt.key, opt: safeOpt };
+                const ctx = activeCtx = {
+                    action: action,
+                    opt: safeOpt,
+                    get key() {
+                        return this.opt ? this.opt.key : undefined;
+                    },
+                    set key(nextKey) {
+                        this.opt = Object.assign({}, this.opt, { key: nextKey });
+                    }
+                };
                 const chain = interceptors.slice();
                 let lastIdx = -1;
                 const dispatch = async function(i) {
@@ -1257,11 +1290,16 @@
                     if (i < chain.length) {
                         return chain[i](ctx, function() { return dispatch(i + 1); });
                     }
-                    return resolveAdapter(ctx.key, ctx.action)(ctx.opt);
+                    const activeOpt = ctx.opt || safeOpt;
+                    const activeKey = activeOpt.key;
+                    if (typeof activeKey !== 'string' || activeKey === '') {
+                        throw new Error('mw.data.' + ctx.action + ': "key" must be a non-empty string');
+                    }
+                    return resolveAdapter(activeKey, ctx.action)(activeOpt);
                 };
                 result = await dispatch(0);
-                finalKey = ctx.key;
                 finalOpt = ctx.opt || safeOpt;
+                finalKey = finalOpt.key;
             } else {
                 result = await resolveAdapter(safeOpt.key, action)(safeOpt);
             }
@@ -1285,7 +1323,7 @@
         } catch (error) {
             mw.event.emit('error:data', {
                 action: action,
-                key: safeOpt.key,
+                key: (activeCtx && activeCtx.key) || finalKey,
                 error: error
             });
             throw error;
