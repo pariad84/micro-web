@@ -2,6 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [Unreleased]
+
+- **Optional Router Plugin (`plugins/mw.router.js` — 3.2 KB gzip / 2.9 KB brotli)**:
+  - **`mw.router({ target?, routes, mode?, base?, initialPath?, notFound?, before?, interceptLinks? })`**: Zero-dependency SPA router supporting `hash`, `history` (with `base` prefix and same-origin `<a>` interception), and `memory` modes; static, `:param`, and `*` wildcard matching; query parsing & serialization (with prototype-pollution guard); sync/async `before` guards & `render` views with stale-navigation cancellation; automatic outlet cleanup via `mw.component.render`; `router:change` event emission; `micro-web/router` subpath export + browser auto-registration.
+- **Examples**:
+  - Added `examples/spa.html` (Core + `mw.store` + `mw.router` multi-page notes SPA).
+
 ## [1.0.0] - 2026-12-05
 
 Clean-slate redesign focused on radical simplicity, modular separation, and 100% single-object API (~4.8 KB core + ~2.4 KB store extension min+gzip):

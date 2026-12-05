@@ -1,13 +1,14 @@
 # micro-web (`mw.js` v1.0.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
-| `plugins/mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.3 KB | 5.8 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 
 ## Design Principles
 
@@ -89,22 +90,34 @@ Drop a single `<script>` tag — no bundler or server required:
 </script>
 ```
 
-### Optional Extension: `mw.store`
+### Optional Plugins: `mw.store` & `mw.router`
 
-Load `plugins/mw.store.min.js` after `mw.min.js` in the browser (auto-registers `mw.store`), or register it via `mw.use()` in ESM/CJS:
+Load `plugins/mw.store.min.js` or `plugins/mw.router.min.js` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
+import router from 'micro-web/router';
 
 use({ plugin: store, options: { prefix: 'app:' } });
+use({ plugin: router, options: { mode: 'hash' } });
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: 'Buy milk', done: false } });
 const open = await todos.get({ where: { done: false }, sort: '-id', page: 1, pageSize: 20 });
 
+const appRouter = mw.router({
+  target: document.getElementById('outlet'),
+  routes: [
+    { path: '/', redirect: '/notes' },
+    { path: '/notes', render: ({ query }) => h({ tag: 'h1', text: `Notes (${query.q || 'all'})` }) },
+    { path: '/notes/:id', render: async ({ params }) => h({ tag: 'p', text: `Note #${params.id}` }) }
+  ],
+  notFound: ({ path }) => h({ tag: 'p', text: `404: ${path}` })
+}).start();
+
 // Isolated instance (for micro-frontends or tests)
-const app = createInstance().use({ plugin: store });
+const app = createInstance().use({ plugin: store }).use({ plugin: router });
 ```
 
 ### Writing a Custom Plugin (`mw.use`)
@@ -143,7 +156,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | Top-level | `use({ plugin, options? })` | Attach an extension plugin to the current instance |
 | | `createInstance()` | Create a fully isolated `mw` instance |
 
-### Optional Extension — `plugins/mw.store.js` (8 methods)
+### Optional Plugin — `plugins/mw.store.js` (8 methods)
 
 | Method | Purpose |
 | --- | --- |
@@ -155,6 +168,19 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `store.remove({ id } \| { ids })` | Delete single record or batch |
 | `store.clear()` | Delete entire collection |
 | `store.on({ handler, owner? })` | Subscribe to `store:<key>` change events (`owner` auto-cleanup) |
+
+### Optional Plugin — `plugins/mw.router.js` (9 methods)
+
+| Method | Purpose |
+| --- | --- |
+| `mw.router({ target?, routes, mode?, base?, initialPath?, notFound?, before?, interceptLinks? })` | Create a router (`'hash'` \| `'history'` \| `'memory'`; supports `:param`, `*`, query strings, `redirect`, sync/async `before` guards & `render`, and automatic outlet cleanup via `mw.component.render`) |
+| `router.start()` | Attach listeners and render the initial route (chainable) |
+| `router.stop()` | Detach all browser listeners and cancel in-flight async navigations |
+| `router.go({ path, query?, replace? })` | Navigate to a path (optionally merging `query` or replacing history entry) |
+| `router.back()` / `router.forward()` | Step backward / forward in browser or memory history |
+| `router.current()` | Return current route state (`{ path, fullPath, pattern, params, query, meta, matched }`) |
+| `router.href({ path, query? })` | Build a mode-aware URL for `<a href>` (`#/path` in hash mode, `<base>/path` in history mode) |
+| `router.on({ handler, owner? })` | Subscribe to `router:change` (`{ to, from }`) with optional DOM `owner` auto-cleanup |
 
 ---
 
@@ -189,6 +215,7 @@ Open directly in a browser — zero build step:
 - **[examples/quote.html](./examples/quote.html)** *(Core only)* — Interactive Quote / Cart Calculator (`mw.element`, `mw.component`, `mw.event`, `mw.data` with numeric `coerce`, SVG icons, delegated row actions, keyed `{ el, update }` rows)
 - **[examples/dashboard.html](./examples/dashboard.html)** *(Core only)* — 500-Row Data Grid & Live SVG Analytics Dashboard (live SVG Bar & Donut charts, 500-row keyed sorting in ~14 ms, Grid ↔ Card view switching with `owner` auto-cleanup, `indeterminate` bulk selection, full-control modal editor, `grid:*` wildcard monitor)
 - **[examples/issues.html](./examples/issues.html)** *(Core + `mw.store`)* — Mini Issue Tracker with `localStorage` persistence, Kanban ↔ Paginated Table view switching, single & batch CRUD (`add`/`set`/`remove`/`clear`), built-in `mw.store` filtering/sorting/pagination, and `store:*` wildcard monitor
+- **[examples/spa.html](./examples/spa.html)** *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
 
 ---
 
@@ -196,12 +223,12 @@ Open directly in a browser — zero build step:
 
 - Uses `textContent` by default (never parses raw HTML).
 - Blocks unsafe URL schemes (`javascript:`, `vbscript:`, `data:text/html`, `data:application/xhtml+xml`), inline `on*` string attributes, and `srcdoc`.
-- `mw.store` strips `__proto__`, `constructor`, and `prototype` on `add`/`set`, backs up corrupt JSON to `<prefix><key>:corrupt`, and falls back to in-memory storage when `localStorage` is unavailable.
+- `mw.store` and `mw.router` strip `__proto__`, `constructor`, and `prototype` keys (on store writes and route `params`/`query`), and `mw.store` backs up corrupt JSON to `<prefix><key>:corrupt` with automatic in-memory fallback.
 
 ## Build & Test
 
 ```bash
-npm run build   # Builds mw.min.js and plugins/mw.store.min.js and prints bundle sizes
+npm run build   # Builds mw.min.js and plugins/*.min.js and prints bundle sizes
 npm test        # Runs unit tests via node --test (Node >= 18)
 ```
 

@@ -186,6 +186,7 @@ globalThis.localStorage = new MockStorage();
 
 const { default: mw, element, h, svg, component, event, data, use, createInstance, version } = await import('./mw.mjs');
 const { default: storePlugin } = await import('./plugins/mw.store.mjs');
+const { default: routerPlugin } = await import('./plugins/mw.router.mjs');
 
 // =========================================================================
 // Test Suites
@@ -230,12 +231,23 @@ describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         sandbox.globalThis = sandbox;
         vm.runInNewContext(readFileSync(new URL('./mw.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.store.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./plugins/mw.router.js', import.meta.url), 'utf8'), sandbox);
 
         assert.equal(typeof sandbox.mw.store, 'function');
         assert.equal(typeof sandbox.mw.store.configure, 'function');
+        assert.equal(typeof sandbox.mw.router, 'function');
         const row = await sandbox.mw.store({ key: 'demo' }).add({ item: { title: 'browser-ok' } });
         assert.equal(row.id, 1);
         assert.equal((await sandbox.mw.store({ key: 'demo' }).get({ id: 1 })).title, 'browser-ok');
+
+        const outlet = sandbox.mw.element.h({ tag: 'div' });
+        const r = sandbox.mw.router({
+            target: outlet,
+            mode: 'memory',
+            routes: [{ path: '/', render: () => sandbox.mw.element.h({ tag: 'p', text: 'router-browser-ok' }) }]
+        }).start();
+        assert.equal(outlet.textContent, 'router-browser-ok');
+        r.stop();
     });
 });
 
@@ -635,6 +647,300 @@ describe('mw.store (extension) — Flat-record CRUD, batch ops, pagination, and 
         } finally {
             globalThis.localStorage = origStorage;
             console.warn = origWarn;
+        }
+    });
+});
+
+describe('mw.router (plugin) — Routes, params, query, guards, async views, cleanup, and modes', () => {
+    it('matches static, :param, * wildcard, query strings, notFound, and auto-cleans owner subscriptions on route change', () => {
+        const app = createInstance().use({ plugin: routerPlugin });
+        const outlet = app.element.h({ tag: 'main' });
+        const pings = [];
+        const changes = [];
+
+        const r = app.router({
+            target: outlet,
+            mode: 'memory',
+            routes: [
+                {
+                    path: '/',
+                    meta: { title: 'Home' },
+                    render: () => {
+                        const page = app.element.h({ tag: 'section', text: 'Home' });
+                        app.event.on({ name: 'ping', handler: () => pings.push('home'), owner: page });
+                        return page;
+                    }
+                },
+                {
+                    path: '/issues/:id',
+                    meta: { title: 'Issue Detail' },
+                    render: ({ params, query }) => app.element.h({
+                        tag: 'article',
+                        text: `Issue #${params.id} tab=${query.tab || ''} tags=${Array.isArray(query.tag) ? query.tag.join(',') : (query.tag || '')}`
+                    })
+                },
+                {
+                    path: '/docs/*',
+                    render: ({ params }) => app.element.h({ tag: 'div', text: `Doc:${params['*']}` })
+                }
+            ],
+            notFound: ({ path }) => app.element.h({ tag: 'div', text: `404:${path}` })
+        });
+
+        r.on({ handler: ({ to }) => changes.push(to.fullPath) });
+        r.start();
+
+        assert.equal(outlet.textContent, 'Home');
+        assert.equal(r.current().meta.title, 'Home');
+        app.event.emit({ name: 'ping' });
+        assert.deepEqual(pings, ['home']);
+
+        // Navigate with :param + query (including repeated keys and prototype pollution guard)
+        r.go({ path: '/issues/hello%20world/?__proto__=bad', query: { tab: 'log', tag: ['a', 'b'] } });
+        assert.equal(({}).polluted, undefined);
+        assert.equal(r.current().params.id, 'hello world');
+        assert.deepEqual(r.current().query, { tab: 'log', tag: ['a', 'b'] });
+        assert.equal(outlet.textContent, 'Issue #hello world tab=log tags=a,b');
+
+        // Previous home page owner subscription must have been cleaned up automatically
+        app.event.emit({ name: 'ping' });
+        assert.deepEqual(pings, ['home']);
+
+        // Wildcard route
+        r.go({ path: '/docs/guide/getting-started' });
+        assert.equal(outlet.textContent, 'Doc:guide/getting-started');
+        assert.equal(r.current().params['*'], 'guide/getting-started');
+
+        // Not found route
+        r.go({ path: '/missing/page' });
+        assert.equal(r.current().matched, false);
+        assert.equal(outlet.textContent, '404:/missing/page');
+
+        // Memory back & forward
+        r.back();
+        assert.equal(r.current().path, '/docs/guide/getting-started');
+        r.forward();
+        assert.equal(r.current().path, '/missing/page');
+
+        assert.deepEqual(changes, [
+            '/',
+            '/issues/hello%20world?tab=log&tag=a&tag=b',
+            '/docs/guide/getting-started',
+            '/missing/page',
+            '/docs/guide/getting-started',
+            '/missing/page'
+        ]);
+        r.stop();
+    });
+
+    it('enforces route redirect, before guard (cancel & redirect), loop protection, and stale async cancellation', async () => {
+        const app = createInstance().use({ plugin: routerPlugin });
+        const outlet = app.element.h({ tag: 'div' });
+        let authed = false;
+        let blockLeave = false;
+
+        let resolveSlow;
+        const slowPromise = new Promise((res) => { resolveSlow = res; });
+
+        const r = app.router({
+            target: outlet,
+            mode: 'memory',
+            before: ({ to, from }) => {
+                if (blockLeave && from && from.path === '/login') return false;
+                if (to.meta.auth && !authed) return '/login';
+            },
+            routes: [
+                { path: '/', redirect: '/home' },
+                { path: '/home', render: () => app.element.h({ tag: 'p', text: 'Home' }) },
+                { path: '/login', render: () => app.element.h({ tag: 'p', text: 'Login' }) },
+                { path: '/admin', meta: { auth: true }, render: () => app.element.h({ tag: 'p', text: 'Admin' }) },
+                {
+                    path: '/slow',
+                    render: async () => {
+                        await slowPromise;
+                        return app.element.h({ tag: 'p', text: 'Slow' });
+                    }
+                },
+                { path: '/fast', render: () => app.element.h({ tag: 'p', text: 'Fast' }) },
+                { path: '/loop-a', redirect: '/loop-b' },
+                { path: '/loop-b', redirect: '/loop-a' }
+            ]
+        }).start();
+
+        // Initial route redirect
+        assert.equal(r.current().path, '/home');
+        assert.equal(outlet.textContent, 'Home');
+
+        // Guard redirect preserves /home in history so back() returns to /home
+        r.go({ path: '/admin' });
+        assert.equal(r.current().path, '/login');
+        assert.equal(outlet.textContent, 'Login');
+
+        // Guard cancel on back() restores memory index
+        blockLeave = true;
+        r.back();
+        assert.equal(r.current().path, '/login');
+        blockLeave = false;
+        r.back();
+        assert.equal(r.current().path, '/home');
+
+        // Authed passes guard
+        authed = true;
+        r.go({ path: '/admin' });
+        assert.equal(r.current().path, '/admin');
+
+        // Stale async render is ignored if newer navigation commits first
+        const pSlow = r.go({ path: '/slow' });
+        r.go({ path: '/fast' });
+        assert.equal(outlet.textContent, 'Fast');
+        resolveSlow();
+        await pSlow;
+        assert.equal(r.current().path, '/fast');
+        assert.equal(outlet.textContent, 'Fast');
+
+        // Redirect loop throws cleanly
+        assert.throws(() => r.go({ path: '/loop-a' }), /redirect loop/);
+        r.stop();
+    });
+
+    it('supports hash mode and history mode with base path and href()', () => {
+        const listeners = new Map();
+        const historyStack = [];
+        const mockWin = {
+            location: {
+                origin: 'https://example.com',
+                href: 'https://example.com/app/items?sort=asc',
+                pathname: '/app/items',
+                search: '?sort=asc',
+                hash: '#/start'
+            },
+            history: {
+                pushState(_s, _t, url) {
+                    historyStack.push({ type: 'push', url });
+                    if (url.startsWith('#')) {
+                        mockWin.location.hash = url;
+                    } else {
+                        const q = url.indexOf('?');
+                        mockWin.location.pathname = q === -1 ? url : url.slice(0, q);
+                        mockWin.location.search = q === -1 ? '' : url.slice(q);
+                    }
+                },
+                replaceState(_s, _t, url) {
+                    historyStack.push({ type: 'replace', url });
+                    if (url.startsWith('#')) {
+                        mockWin.location.hash = url;
+                    } else {
+                        const q = url.indexOf('?');
+                        mockWin.location.pathname = q === -1 ? url : url.slice(0, q);
+                        mockWin.location.search = q === -1 ? '' : url.slice(q);
+                    }
+                },
+                back() {},
+                forward() {}
+            },
+            addEventListener(type, fn) {
+                if (!listeners.has(type)) listeners.set(type, []);
+                listeners.get(type).push(fn);
+            },
+            removeEventListener(type, fn) {
+                const list = listeners.get(type);
+                if (!list) return;
+                const idx = list.indexOf(fn);
+                if (idx !== -1) list.splice(idx, 1);
+            },
+            dispatch(type) {
+                (listeners.get(type) || []).slice().forEach((fn) => fn());
+            }
+        };
+
+        const origWin = globalThis.window;
+        const origDocAdd = globalThis.document.addEventListener;
+        const origDocRem = globalThis.document.removeEventListener;
+        const docListeners = new Map();
+        globalThis.window = mockWin;
+        globalThis.document.addEventListener = (t, fn) => {
+            if (!docListeners.has(t)) docListeners.set(t, []);
+            docListeners.get(t).push(fn);
+        };
+        globalThis.document.removeEventListener = (t, fn) => {
+            const list = docListeners.get(t);
+            if (!list) return;
+            const idx = list.indexOf(fn);
+            if (idx !== -1) list.splice(idx, 1);
+        };
+
+        try {
+            const app = createInstance().use({ plugin: routerPlugin });
+
+            // Hash mode
+            const hOut = app.element.h({ tag: 'div' });
+            const hr = app.router({
+                target: hOut,
+                mode: 'hash',
+                routes: [
+                    { path: '/start', render: () => app.element.h({ tag: 'span', text: 'HashStart' }) },
+                    { path: '/next/:id', render: ({ params }) => app.element.h({ tag: 'span', text: `HashNext:${params.id}` }) }
+                ]
+            }).start();
+            assert.equal(hOut.textContent, 'HashStart');
+            assert.equal(hr.href({ path: '/next/7', query: { tab: 'a' } }), '#/next/7?tab=a');
+
+            hr.go({ path: '/next/7' });
+            assert.equal(mockWin.location.hash, '#/next/7');
+            assert.equal(hOut.textContent, 'HashNext:7');
+
+            // Simulated browser Back via hashchange
+            mockWin.location.hash = '#/start';
+            mockWin.dispatch('hashchange');
+            assert.equal(hOut.textContent, 'HashStart');
+            hr.stop();
+
+            // History mode with base
+            const pOut = app.element.h({ tag: 'div' });
+            const pr = app.router({
+                target: pOut,
+                mode: 'history',
+                base: '/app',
+                routes: [
+                    { path: '/items', render: ({ query }) => app.element.h({ tag: 'span', text: `Items:${query.sort || ''}` }) },
+                    { path: '/items/:id', render: ({ params }) => app.element.h({ tag: 'span', text: `Item:${params.id}` }) }
+                ]
+            }).start();
+            assert.equal(pOut.textContent, 'Items:asc');
+            assert.equal(pr.href({ path: '/items/99' }), '/app/items/99');
+
+            pr.go({ path: '/items/99' });
+            assert.equal(mockWin.location.pathname, '/app/items/99');
+            assert.equal(pOut.textContent, 'Item:99');
+
+            // Link click interception in history mode
+            const link = app.element.h({ tag: 'a', href: '/app/items?sort=desc' });
+            let prevented = false;
+            (docListeners.get('click') || []).forEach((fn) => fn({
+                button: 0,
+                defaultPrevented: false,
+                target: link,
+                preventDefault() { prevented = true; }
+            }));
+            assert.equal(prevented, true);
+            assert.equal(pOut.textContent, 'Items:desc');
+
+            // Native link with data-mw-native is not intercepted
+            const nativeLink = app.element.h({ tag: 'a', href: '/app/items/5', 'data-mw-native': '' });
+            let nativePrevented = false;
+            (docListeners.get('click') || []).forEach((fn) => fn({
+                button: 0,
+                defaultPrevented: false,
+                target: nativeLink,
+                preventDefault() { nativePrevented = true; }
+            }));
+            assert.equal(nativePrevented, false);
+
+            pr.stop();
+        } finally {
+            globalThis.window = origWin;
+            globalThis.document.addEventListener = origDocAdd;
+            globalThis.document.removeEventListener = origDocRem;
         }
     });
 });

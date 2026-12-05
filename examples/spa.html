@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web — Multi-Page Notes SPA (Core + mw.store + mw.router)</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --ink: #111827;
+            --muted: #6b7280;
+            --line: #e5e7eb;
+            --accent: #3b5bdb;
+            --accent-soft: #eef2ff;
+            --green: #0ca678;
+            --green-soft: #e6fcf5;
+            --amber: #e67700;
+            --amber-soft: #fff4e6;
+            --rose: #e03131;
+            --rose-soft: #fff5f5;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.5;
+            padding: 24px 16px 56px;
+        }
+        .wrap { max-width: 980px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            white-space: nowrap;
+        }
+        .pill.store { background: var(--green-soft); color: var(--green); }
+        .pill.router { background: var(--amber-soft); color: var(--amber); }
+
+        .topbar {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        nav { display: flex; gap: 6px; flex-wrap: wrap; }
+        .nav-link {
+            text-decoration: none;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 8px;
+            transition: background .15s, color .15s;
+        }
+        .nav-link:hover { background: var(--bg); color: var(--ink); }
+        .nav-link.active { background: var(--accent-soft); color: var(--accent); }
+
+        .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .route-badge {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+            color: var(--muted);
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 4px 10px;
+        }
+        .toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--ink);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 20px;
+        }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .tab-btn {
+            font: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        input[type="text"], textarea, select {
+            font: inherit;
+            font-size: 14px;
+            padding: 8px 11px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #fff;
+            color: var(--ink);
+        }
+        textarea { width: 100%; min-height: 120px; resize: vertical; }
+        .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+        .field label { font-size: 13px; font-weight: 600; color: var(--ink); }
+
+        button, .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        button:hover, .btn:hover { background: var(--bg); }
+        button.primary, .btn.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        button.primary:hover, .btn.primary:hover { background: #364fc7; }
+        button.danger {
+            background: var(--rose-soft);
+            border-color: #ffc9c9;
+            color: var(--rose);
+        }
+
+        .note-list { display: grid; gap: 10px; }
+        .note-item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 16px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            text-decoration: none;
+            color: inherit;
+            transition: border-color .15s, background .15s;
+        }
+        .note-item:hover { border-color: var(--accent); background: #fafbff; }
+        .note-item h3 { margin: 0 0 4px; font-size: 15px; }
+        .note-item p { margin: 0; font-size: 13px; color: var(--muted); }
+        .badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .badge.Architecture { background: var(--green-soft); color: var(--green); }
+        .badge.Release { background: var(--amber-soft); color: var(--amber); }
+
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+        .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
+        .status-msg {
+            font-size: 13px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            background: var(--green-soft);
+            color: var(--green);
+            margin-bottom: 14px;
+        }
+        .warn-box {
+            padding: 20px;
+            border-radius: 10px;
+            background: var(--amber-soft);
+            border: 1px solid #ffd8a8;
+        }
+        .warn-box h2 { margin: 0 0 6px; font-size: 18px; color: var(--amber); }
+        .warn-box p { margin: 0 0 14px; font-size: 14px; color: var(--ink); }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <script src="../mw.min.js"></script>
+    <script src="../plugins/mw.store.min.js"></script>
+    <script src="../plugins/mw.router.min.js"></script>
+    <script>
+        (function() {
+            const { h } = mw.element;
+            const { render } = mw.component;
+            const notes = mw.store({ key: 'spa_notes' });
+            mw.store.configure({ prefix: 'mw-spa:' });
+
+            const CATEGORIES = ['All', 'Guide', 'Architecture', 'Release'];
+            let isAdmin = false;
+
+            const SEED_NOTES = [
+                {
+                    title: 'Getting Started with mw.router',
+                    category: 'Guide',
+                    body: 'Define routes with static paths, :param segments, or * wildcards. Every route receives { params, query, path, meta, router }.'
+                },
+                {
+                    title: 'Zero-Leak Outlet Cleanup',
+                    category: 'Architecture',
+                    body: 'When navigating between pages, mw.router updates the outlet via mw.component.render(), automatically cleaning up DOM listeners and owner-bound event subscriptions.'
+                },
+                {
+                    title: 'v1.0.0 Core + Plugins',
+                    category: 'Release',
+                    body: 'Keep mw.js tiny and add mw.store or mw.router only when needed — works with plain <script> tags or ESM imports.'
+                }
+            ];
+
+            async function ensureSeed() {
+                const existing = await notes.get();
+                if (existing.length === 0) {
+                    await notes.add({ items: SEED_NOTES });
+                }
+            }
+
+            // Shell elements
+            const routeBadge = h({ tag: 'span', class: 'route-badge', id: 'route-badge', text: '#/' });
+            const outlet = h({ tag: 'main', id: 'outlet' });
+
+            const navDefs = [
+                { id: 'notes', label: 'Notes', path: '/notes', match: (p) => p === '/notes' || (p.indexOf('/notes/') === 0 && p !== '/notes/new') },
+                { id: 'new', label: '+ New Note', path: '/notes/new', match: (p) => p === '/notes/new' },
+                { id: 'settings', label: 'Settings (Guarded)', path: '/settings', match: (p) => p === '/settings' },
+                { id: 'missing', label: 'Test 404', path: '/does-not-exist', match: () => false }
+            ];
+
+            const navEls = new Map();
+
+            const router = mw.router({
+                target: outlet,
+                mode: 'hash',
+                before: ({ to }) => {
+                    if (to.meta.requiresAdmin && !isAdmin) {
+                        return '/locked?from=' + encodeURIComponent(to.fullPath);
+                    }
+                },
+                routes: [
+                    { path: '/', redirect: '/notes' },
+                    {
+                        path: '/notes',
+                        meta: { title: 'Notes' },
+                        render: async ({ query }) => {
+                            await ensureSeed();
+                            const activeCat = typeof query.category === 'string' ? query.category : 'All';
+                            const q = typeof query.q === 'string' ? query.q : '';
+                            const allRows = await notes.get({ sort: '-id' });
+                            const filtered = allRows.filter((row) => {
+                                const catOk = activeCat === 'All' || row.category === activeCat;
+                                const qOk = !q || (row.title + ' ' + row.body).toLowerCase().indexOf(q.toLowerCase()) !== -1;
+                                return catOk && qOk;
+                            });
+
+                            const searchInput = h({
+                                tag: 'input',
+                                type: 'text',
+                                id: 'search-input',
+                                placeholder: 'Search notes...',
+                                value: q,
+                                onKeyDown: (e) => {
+                                    if (e.key === 'Enter') applyFilter(activeCat, searchInput.value.trim());
+                                }
+                            });
+
+                            function applyFilter(cat, keyword) {
+                                const nextQuery = {};
+                                if (cat && cat !== 'All') nextQuery.category = cat;
+                                if (keyword) nextQuery.q = keyword;
+                                router.go({ path: '/notes', query: nextQuery });
+                            }
+
+                            const listEl = h({ tag: 'div', class: 'note-list', id: 'note-list' });
+                            render({
+                                target: listEl,
+                                items: filtered,
+                                key: 'id',
+                                create: (item) => h({
+                                    tag: 'a',
+                                    class: 'note-item',
+                                    href: router.href({ path: '/notes/' + item.id }),
+                                    children: [
+                                        h({
+                                            tag: 'div',
+                                            children: [
+                                                h({ tag: 'h3', text: item.title }),
+                                                h({ tag: 'p', text: item.body })
+                                            ]
+                                        }),
+                                        h({ tag: 'span', class: ['badge', item.category], text: item.category })
+                                    ]
+                                }),
+                                empty: () => h({ tag: 'div', class: 'empty', text: 'No matching notes found.' })
+                            });
+
+                            return h({
+                                tag: 'section',
+                                class: 'card',
+                                children: [
+                                    h({
+                                        tag: 'div',
+                                        class: 'toolbar',
+                                        children: [
+                                            h({
+                                                tag: 'div',
+                                                class: 'tabs',
+                                                children: CATEGORIES.map((cat) => h({
+                                                    tag: 'button',
+                                                    type: 'button',
+                                                    class: ['tab-btn', { active: cat === activeCat }],
+                                                    text: cat,
+                                                    onClick: () => applyFilter(cat, searchInput.value.trim())
+                                                }))
+                                            }),
+                                            h({
+                                                tag: 'div',
+                                                class: 'search-row',
+                                                children: [
+                                                    searchInput,
+                                                    h({
+                                                        tag: 'button',
+                                                        type: 'button',
+                                                        text: 'Search',
+                                                        onClick: () => applyFilter(activeCat, searchInput.value.trim())
+                                                    })
+                                                ]
+                                            })
+                                        ]
+                                    }),
+                                    listEl
+                                ]
+                            });
+                        }
+                    },
+                    {
+                        path: '/notes/new',
+                        meta: { title: 'New Note' },
+                        render: () => {
+                            const form = h({
+                                tag: 'form',
+                                id: 'new-note-form',
+                                onSubmit: async (e) => {
+                                    e.preventDefault();
+                                    const values = mw.data.get({ target: form });
+                                    const title = String(values.title || '').trim();
+                                    if (!title) return;
+                                    const created = await notes.add({
+                                        item: {
+                                            title: title,
+                                            category: values.category || 'Guide',
+                                            body: String(values.body || '').trim()
+                                        }
+                                    });
+                                    router.go({ path: '/notes/' + created.id });
+                                },
+                                children: [
+                                    h({ tag: 'h2', style: { marginTop: '0' }, text: 'Create New Note' }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'note-title', text: 'Title' }),
+                                            h({ tag: 'input', type: 'text', id: 'note-title', name: 'title', required: true, placeholder: 'Enter note title' })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'note-cat', text: 'Category' }),
+                                            h({
+                                                tag: 'select',
+                                                id: 'note-cat',
+                                                name: 'category',
+                                                children: ['Guide', 'Architecture', 'Release'].map((c) => h({ tag: 'option', value: c, text: c }))
+                                            })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'note-body', text: 'Body' }),
+                                            h({ tag: 'textarea', id: 'note-body', name: 'body', placeholder: 'Write note details...' })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'actions',
+                                        children: [
+                                            h({ tag: 'button', type: 'submit', class: 'primary', text: 'Create Note' }),
+                                            h({ tag: 'a', class: 'btn', href: router.href({ path: '/notes' }), text: 'Cancel' })
+                                        ]
+                                    })
+                                ]
+                            });
+                            return h({ tag: 'section', class: 'card', children: form });
+                        }
+                    },
+                    {
+                        path: '/notes/:id',
+                        meta: { title: 'Note Detail' },
+                        render: async ({ params }) => {
+                            await ensureSeed();
+                            const item = await notes.get({ id: params.id });
+                            if (!item) {
+                                return h({
+                                    tag: 'section',
+                                    class: 'card empty',
+                                    children: [
+                                        h({ tag: 'h2', text: 'Note #' + params.id + ' not found' }),
+                                        h({ tag: 'a', class: 'btn primary', href: router.href({ path: '/notes' }), text: 'Back to Notes' })
+                                    ]
+                                });
+                            }
+
+                            const notice = h({ tag: 'div', id: 'save-notice' });
+                            const form = h({
+                                tag: 'form',
+                                id: 'edit-note-form',
+                                onSubmit: async (e) => {
+                                    e.preventDefault();
+                                    const values = mw.data.get({ target: form });
+                                    await notes.set({
+                                        id: item.id,
+                                        patch: {
+                                            title: String(values.title || '').trim() || item.title,
+                                            category: values.category || item.category,
+                                            body: String(values.body || '').trim()
+                                        }
+                                    });
+                                    render({ target: notice, children: h({ tag: 'div', class: 'status-msg', text: 'Saved changes to Note #' + item.id }) });
+                                },
+                                children: [
+                                    h({
+                                        tag: 'div',
+                                        class: 'toolbar',
+                                        children: [
+                                            h({ tag: 'h2', style: { margin: '0' }, text: 'Note #' + item.id }),
+                                            h({ tag: 'span', class: ['badge', item.category], text: item.category })
+                                        ]
+                                    }),
+                                    notice,
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'edit-title', text: 'Title' }),
+                                            h({ tag: 'input', type: 'text', id: 'edit-title', name: 'title', required: true })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'edit-cat', text: 'Category' }),
+                                            h({
+                                                tag: 'select',
+                                                id: 'edit-cat',
+                                                name: 'category',
+                                                children: ['Guide', 'Architecture', 'Release'].map((c) => h({ tag: 'option', value: c, text: c }))
+                                            })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'field',
+                                        children: [
+                                            h({ tag: 'label', for: 'edit-body', text: 'Body' }),
+                                            h({ tag: 'textarea', id: 'edit-body', name: 'body' })
+                                        ]
+                                    }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'actions',
+                                        children: [
+                                            h({ tag: 'button', type: 'submit', class: 'primary', text: 'Save Changes' }),
+                                            h({ tag: 'button', type: 'button', text: 'Back', onClick: () => router.go({ path: '/notes' }) }),
+                                            h({
+                                                tag: 'button',
+                                                type: 'button',
+                                                class: 'danger',
+                                                text: 'Delete Note',
+                                                onClick: async () => {
+                                                    await notes.remove({ id: item.id });
+                                                    router.go({ path: '/notes', replace: true });
+                                                }
+                                            })
+                                        ]
+                                    })
+                                ]
+                            });
+                            mw.data.set({ target: form, values: item });
+                            return h({ tag: 'section', class: 'card', children: form });
+                        }
+                    },
+                    {
+                        path: '/settings',
+                        meta: { title: 'Settings', requiresAdmin: true },
+                        render: async () => {
+                            const rows = await notes.get();
+                            return h({
+                                tag: 'section',
+                                class: 'card',
+                                children: [
+                                    h({ tag: 'h2', style: { marginTop: '0' }, text: 'Admin Settings' }),
+                                    h({ tag: 'p', style: { color: 'var(--muted)' }, text: 'You passed the before() navigation guard. Stored notes: ' + rows.length }),
+                                    h({
+                                        tag: 'div',
+                                        class: 'actions',
+                                        children: [
+                                            h({
+                                                tag: 'button',
+                                                type: 'button',
+                                                class: 'danger',
+                                                text: 'Reset Demo Notes',
+                                                onClick: async () => {
+                                                    await notes.clear();
+                                                    await ensureSeed();
+                                                    router.go({ path: '/notes' });
+                                                }
+                                            })
+                                        ]
+                                    })
+                                ]
+                            });
+                        }
+                    },
+                    {
+                        path: '/locked',
+                        meta: { title: 'Access Guarded' },
+                        render: ({ query }) => {
+                            const dest = typeof query.from === 'string' && query.from ? query.from : '/settings';
+                            return h({
+                                tag: 'section',
+                                class: 'card',
+                                children: h({
+                                    tag: 'div',
+                                    class: 'warn-box',
+                                    children: [
+                                        h({ tag: 'h2', text: 'Admin Mode Required' }),
+                                        h({ tag: 'p', text: 'The before() guard redirected you here before entering "' + dest + '".' }),
+                                        h({
+                                            tag: 'button',
+                                            type: 'button',
+                                            class: 'primary',
+                                            id: 'unlock-btn',
+                                            text: 'Enable Admin & Continue',
+                                            onClick: () => {
+                                                isAdmin = true;
+                                                adminCheckbox.checked = true;
+                                                router.go({ path: dest, replace: true });
+                                            }
+                                        })
+                                    ]
+                                })
+                            });
+                        }
+                    }
+                ],
+                notFound: ({ path }) => h({
+                    tag: 'section',
+                    class: 'card empty',
+                    children: [
+                        h({ tag: 'h2', text: '404 — Page Not Found' }),
+                        h({ tag: 'p', text: 'No route matched "' + path + '".' }),
+                        h({ tag: 'a', class: 'btn primary', href: router.href({ path: '/notes' }), text: 'Return to Notes' })
+                    ]
+                })
+            });
+
+            const adminCheckbox = h({
+                tag: 'input',
+                type: 'checkbox',
+                id: 'admin-toggle',
+                onChange: () => { isAdmin = adminCheckbox.checked; }
+            });
+
+            const navEl = h({
+                tag: 'nav',
+                children: navDefs.map((def) => {
+                    const a = h({
+                        tag: 'a',
+                        class: 'nav-link',
+                        href: router.href({ path: def.path }),
+                        text: def.label
+                    });
+                    navEls.set(def.id, { el: a, match: def.match });
+                    return a;
+                })
+            });
+
+            router.on({
+                handler: ({ to }) => {
+                    render({ target: routeBadge, text: '#' + to.fullPath });
+                    navEls.forEach((item) => {
+                        render({ target: item.el, classToggle: { active: item.match(to.path) } });
+                    });
+                    if (to.meta && to.meta.title) {
+                        document.title = to.meta.title + ' — micro-web SPA';
+                    }
+                }
+            });
+
+            render({
+                target: document.getElementById('app'),
+                children: [
+                    h({
+                        tag: 'header',
+                        children: h({
+                            tag: 'div',
+                            class: 'title-group',
+                            children: [
+                                h({ tag: 'h1', text: 'Project Notes SPA' }),
+                                h({ tag: 'span', class: 'pill', text: 'mw.js core' }),
+                                h({ tag: 'span', class: 'pill store', text: 'mw.store' }),
+                                h({ tag: 'span', class: 'pill router', text: 'mw.router' })
+                            ]
+                        })
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'topbar',
+                        children: [
+                            navEl,
+                            h({
+                                tag: 'div',
+                                class: 'topbar-right',
+                                children: [
+                                    h({ tag: 'label', class: 'toggle', children: [adminCheckbox, 'Admin mode'] }),
+                                    routeBadge
+                                ]
+                            })
+                        ]
+                    }),
+                    outlet
+                ]
+            });
+
+            router.start();
+        })();
+    </script>
+</body>
+</html>

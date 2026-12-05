@@ -1,6 +1,6 @@
 # micro-web (`mw.js` v1.0.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
@@ -8,7 +8,8 @@
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
-| `plugins/mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.3 KB | 5.8 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.store.min.js` | 선택 플러그인 (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 
 ## 설계 원칙
 
@@ -90,22 +91,34 @@
 </script>
 ```
 
-### 선택 확장팩: `mw.store`
+### 선택 플러그인: `mw.store` & `mw.router`
 
-브라우저에서는 `mw.min.js` 뒤에 `plugins/mw.store.min.js`를 추가하면 `mw.store`가 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
+브라우저에서는 `mw.min.js` 뒤에 `plugins/mw.store.min.js` 또는 `plugins/mw.router.min.js`를 추가하면 `mw`에 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
+import router from 'micro-web/router';
 
 use({ plugin: store, options: { prefix: 'app:' } });
+use({ plugin: router, options: { mode: 'hash' } });
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: '장보기', done: false } });
 const open = await todos.get({ where: { done: false }, sort: '-id', page: 1, pageSize: 20 });
 
+const appRouter = mw.router({
+  target: document.getElementById('outlet'),
+  routes: [
+    { path: '/', redirect: '/notes' },
+    { path: '/notes', render: ({ query }) => h({ tag: 'h1', text: `노트 (${query.q || '전체'})` }) },
+    { path: '/notes/:id', render: async ({ params }) => h({ tag: 'p', text: `노트 #${params.id}` }) }
+  ],
+  notFound: ({ path }) => h({ tag: 'p', text: `404: ${path}` })
+}).start();
+
 // 독립 인스턴스 (마이크로 프론트엔드·테스트 격리)
-const app = createInstance().use({ plugin: store });
+const app = createInstance().use({ plugin: store }).use({ plugin: router });
 ```
 
 ### 커스텀 플러그인 작성 (`mw.use`)
@@ -144,7 +157,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | 최상위 | `use({ plugin, options? })` | 현재 인스턴스에 확장 플러그인 등록 |
 | | `createInstance()` | 완전히 격리된 독립 `mw` 인스턴스 생성 |
 
-### 선택 확장팩 — `plugins/mw.store.js` (8개)
+### 선택 플러그인 — `plugins/mw.store.js` (8개)
 
 | 메소드 | 목적 |
 | --- | --- |
@@ -156,6 +169,19 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `store.remove({ id } \| { ids })` | 단건/배치 삭제 |
 | `store.clear()` | 컬렉션 전체 삭제 |
 | `store.on({ handler, owner? })` | `store:<key>` 변경 이벤트 구독 (`owner` 자동 해제) |
+
+### 선택 플러그인 — `plugins/mw.router.js` (9개)
+
+| 메소드 | 목적 |
+| --- | --- |
+| `mw.router({ target?, routes, mode?, base?, initialPath?, notFound?, before?, interceptLinks? })` | 라우터 생성 (`'hash'` \| `'history'` \| `'memory'`; `:param`, `*`, 쿼리 파싱, `redirect`, 동기/비동기 `before` 가드·`render`, `mw.component.render` 기반 이전 화면 자동 정리) |
+| `router.start()` | 브라우저 리스너 연결 및 초기 라우트 렌더링 (체이닝 반환) |
+| `router.stop()` | 리스너 해제 및 진행 중인 비동기 네비게이션 취소 |
+| `router.go({ path, query?, replace? })` | 경로 이동 (`query` 병합·`replace: true` 히스토리 교체 지원) |
+| `router.back()` / `router.forward()` | 브라우저 또는 메모리 히스토리 뒤로가기 / 앞으로가기 |
+| `router.current()` | 현재 라우트 상태 반환 (`{ path, fullPath, pattern, params, query, meta, matched }`) |
+| `router.href({ path, query? })` | 모드에 맞는 `<a href>` URL 생성 (`hash` 모드 `#/path`, `history` 모드 `<base>/path`) |
+| `router.on({ handler, owner? })` | `router:change` (`{ to, from }`) 구독 (`owner` 자동 해제 지원) |
 
 ---
 
@@ -190,6 +216,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 - **[examples/quote.html](./examples/quote.html)** *(코어 단독)* — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
 - **[examples/dashboard.html](./examples/dashboard.html)** *(코어 단독)* — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
 - **[examples/issues.html](./examples/issues.html)** *(코어 + `mw.store`)* — `localStorage` 영속 미니 이슈 트래커 (칸반 ↔ 페이지네이션 테이블 뷰 전환, 단건·배치 CRUD, `mw.store` 내장 필터·정렬·페이징, `store:*` 와일드카드 모니터)
+- **[examples/spa.html](./examples/spa.html)** *(코어 + `mw.store` + `mw.router`)* — 멀티페이지 노트 SPA (해시 라우팅, URL 쿼리 동기화 필터, 비동기 `:id` 상세·수정 뷰, `before()` 관리자 가드 리다이렉트, 404 폴백, 브라우저 뒤로/앞으로가기)
 
 ---
 
@@ -197,12 +224,12 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 - 텍스트는 기본적으로 `textContent`만 사용합니다.
 - 위험한 URL 스킴(`javascript:`, `vbscript:`, `data:text/html`, `data:application/xhtml+xml`), 인라인 `on*` 문자열 속성, `srcdoc`을 자동 차단합니다.
-- `mw.store`는 `add`/`set` 시 `__proto__`, `constructor`, `prototype` 키를 제거하고, 손상된 JSON은 `<prefix><key>:corrupt`로 백업하며, `localStorage` 불가 환경에서는 자동으로 메모리 저장소로 폴백합니다.
+- `mw.store`와 `mw.router`는 저장소 쓰기 및 라우트 `params`/`query`에서 `__proto__`, `constructor`, `prototype` 키를 차단하며, `mw.store`는 손상된 JSON 백업(`<prefix><key>:corrupt`) 및 메모리 자동 폴백을 지원합니다.
 
 ## 빌드 및 테스트
 
 ```bash
-npm run build   # mw.min.js 및 plugins/mw.store.min.js 생성 + 번들 크기 출력
+npm run build   # mw.min.js 및 plugins/*.min.js 생성 + 번들 크기 출력
 npm test        # Node 내장 테스트 실행 (Node >= 18)
 ```
 
