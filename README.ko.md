@@ -74,7 +74,7 @@
 ### ESM / TypeScript
 
 ```js
-import mw, { h, component, state, data, event, createInstance } from 'micro-web';
+import mw, { h, svg, component, state, data, event, createInstance } from 'micro-web';
 
 // 전역 상태를 공유하지 않는 독립 인스턴스가 필요할 때
 const app = createInstance();
@@ -178,7 +178,11 @@ mw.data.use('users', {
 - `component.create({ name, parent?, ...props })` / `component.create(factoryOrDef, props?)`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, nameOrDef, extra?)` *(등록 이름 또는 함수·`{ name?, create, update }` 정의 객체 직접 전달 지원; `{ key, update, empty }` 옵션으로 Keyed DOM 재사용 및 빈 상태 지원)*
+- `component.clear(parent)` / `replaceChildren(parent, nodes)`
+- `component.render(...)` — 3가지 형태를 모두 지원하는 통합 렌더링 진입점:
+  - `component.render(el, opt)` — 단일 요소의 속성·`classToggle`·스타일·텍스트·이벤트 갱신
+  - `component.render(parent, content)` — 단일 `Node`·디스크립터·혼합 배열·텍스트로 자식을 `DocumentFragment` 1회 배치 교체(`null`/`false` 시 비우기)
+  - `component.render(parent, items, nameOrDef, extra?)` — 등록 이름 또는 함수·`{ name?, create, update }` 정의 객체로 리스트 렌더링·재사용(`{ key, update, empty }`)
 
 > **주의**: 관리되는 DOM 노드는 네이티브 `el.remove()` 대신 `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, 또는 `mw.element.patch()`로 제거해야 `onDestroy` 훅과 `owner` 구독이 누수 없이 정리됩니다.
 

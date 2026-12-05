@@ -2,6 +2,11 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Unified `mw.component.render()`**: Extended `mw.component.render()` to handle element patching (`component.render(el, opt)`), batched child replacement/clearing (`component.render(parent, node | nodes | text | null)`), and keyed/unkeyed component list rendering (`component.render(parent, items, comp, extra?)`) in a single entry point while preserving the 5-module API surface.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

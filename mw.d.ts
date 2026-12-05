@@ -300,6 +300,8 @@ export interface MwComponentModule {
             [key: string]: unknown;
         }
     ): Array<HTMLElement | SVGElement>;
+    render<T extends HTMLElement | SVGElement>(el: T, opt: Omit<ElementOptions, 'tagName'>): T;
+    render<T extends Node>(parent: T, content?: ElementChild): T;
 }
 
 export interface MwDataBindModule {

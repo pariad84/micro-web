@@ -281,6 +281,7 @@ describe('mw.js v0.5.0 — Module & Exports', () => {
         assert.equal(element, mw.element);
         assert.equal(h, mw.element.h);
         assert.equal(svg, mw.element.svg);
+        assert.equal(mw.render, undefined);
         assert.equal(event, mw.event);
         assert.equal(component, mw.component);
         assert.equal(state, mw.state);
@@ -2057,5 +2058,74 @@ describe('Convenience APIs — dataset, event overloads, direct components, comp
         } finally {
             console.warn = origWarn;
         }
+    });
+
+    it('unifies element patching, batched child replacement, clearing, and keyed list rendering via mw.component.render()', () => {
+        const logs = [];
+        const host = h('div');
+        component.mount(host, document.body);
+
+        // 1. Element patch via plain options object
+        const btn = h('button', { className: 'btn' }, 'Idle');
+        assert.equal(component.render(btn, { disabled: true, classToggle: { loading: true }, text: 'Saving' }), btn);
+        assert.equal(btn.hasAttribute('disabled'), true);
+        assert.equal(btn.getAttribute('class'), 'btn loading');
+        assert.equal(btn.textContent, 'Saving');
+
+        // 2. Single Node mount & replacement with lifecycle cleanup
+        const pageA = h('section', 'Page A');
+        component.onMount(pageA, () => logs.push('mount:A'));
+        component.onDestroy(pageA, () => logs.push('destroy:A'));
+
+        const pageB = h('section', 'Page B');
+        component.onMount(pageB, () => logs.push('mount:B'));
+        component.onDestroy(pageB, () => logs.push('destroy:B'));
+
+        component.render(host, pageA);
+        assert.deepEqual(host.childNodes, [pageA]);
+        component.render(host, pageB);
+        assert.deepEqual(host.childNodes, [pageB]);
+        assert.deepEqual(logs, ['mount:A', 'destroy:A', 'mount:B']);
+
+        // 3. Mixed array (retained node + new node + string + descriptor) in single DocumentFragment batch
+        let appendCalls = 0;
+        const origAppend = host.appendChild.bind(host);
+        host.appendChild = (node) => { appendCalls++; return origAppend(node); };
+
+        const extra = h('span', 'Extra');
+        component.onMount(extra, () => logs.push('mount:extra'));
+        component.render(host, [extra, pageB, 'tail', { tagName: 'em', text: 'desc' }]);
+        assert.equal(appendCalls, 1, 'Expected single batch append for mixed array');
+        assert.equal(host.childNodes.length, 4);
+        assert.equal(host.childNodes[1], pageB);
+        assert.equal(host.childNodes[3].tagName, 'EM');
+        assert.deepEqual(logs, ['mount:A', 'destroy:A', 'mount:B', 'mount:extra']);
+
+        // 4. Primitive text & single descriptor & null clear
+        component.render(host, 'Plain text');
+        assert.equal(host.textContent, 'Plain text');
+        assert.ok(logs.includes('destroy:B'));
+
+        component.render(host, { tagName: 'p', text: 'Single descriptor' });
+        assert.equal(host.childNodes.length, 1);
+        assert.equal(host.childNodes[0].tagName, 'P');
+
+        component.render(host, null);
+        assert.equal(host.childNodes.length, 0);
+
+        // 5. Keyed component list rendering + empty state
+        const Row = {
+            create: ({ item }) => h('li', item.name),
+            update: (el, { item }) => component.render(el, item.name)
+        };
+        const ul = h('ul');
+        component.mount(ul, document.body);
+        const nodes1 = component.render(ul, [{ id: 1, name: 'One' }, { id: 2, name: 'Two' }], Row, { key: 'id' });
+        const nodes2 = component.render(ul, [{ id: 2, name: 'Two!' }, { id: 1, name: 'One!' }], Row, { key: 'id' });
+        assert.equal(nodes2[0], nodes1[1]);
+        assert.equal(nodes2[0].textContent, 'Two!');
+
+        component.render(ul, [], Row, { key: 'id', empty: () => h('li', 'Empty') });
+        assert.equal(ul.childNodes[0].textContent, 'Empty');
     });
 });

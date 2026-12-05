@@ -76,7 +76,7 @@ It gives you **five simple building blocks** in one file:
 ### ES Modules / TypeScript
 
 ```js
-import mw, { h, component, state, data, event, createInstance } from 'micro-web';
+import mw, { h, svg, component, state, data, event, createInstance } from 'micro-web';
 
 // Need an isolated instance with no shared state?
 const app = createInstance();
@@ -180,7 +180,11 @@ mw.data.use('users', {
 - `component.create({ name, parent?, ...props })` / `component.create(factoryOrDef, props?)`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, nameOrDef, extra?)` *(accepts registered names or direct factory / `{ name?, create, update }` objects; supports `{ key, update, empty }` in `extra` for keyed DOM reuse & empty state)*
+- `component.clear(parent)` / `replaceChildren(parent, nodes)`
+- `component.render(...)` — Unified rendering entry point supporting all 3 forms:
+  - `component.render(el, opt)` — Patch an element's attributes, `classToggle`, style, text, or events.
+  - `component.render(parent, content)` — Replace children with a `Node`, descriptor, mixed array, or text in a single `DocumentFragment` batch (or clear on `null`/`false`).
+  - `component.render(parent, items, nameOrDef, extra?)` — Render/reconcile an item list with a registered name or direct factory / `{ name?, create, update }` object (`{ key, update, empty }`).
 
 > **Important**: Always remove managed elements with `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, or `mw.element.patch()` instead of native `el.remove()`, so `onDestroy` hooks and `owner`-bound listeners are cleaned up properly.
 

@@ -1310,6 +1310,27 @@
         return el;
     }
 
+    function replaceContent(parent, items) {
+        const list = Array.isArray(items) ? items : [items];
+        const retained = new Set();
+        if (list.length > 0) {
+            collectRetainedNodes(parent, list, retained);
+        }
+        clearUnretainedChildren(parent, retained);
+
+        if (list.length === 0) return parent;
+
+        const ns = parent.namespaceURI === SVG_NS ? getChildNamespace(parent, SVG_NS) : null;
+        const frag = document.createDocumentFragment();
+        appendChildOf(frag, list, ns);
+        if (!frag.firstChild) return parent;
+
+        const mountTargets = collectMountTargets(frag);
+        parent.appendChild(frag);
+        flushMounts(parent, mountTargets);
+        return parent;
+    }
+
     mw.component = {
         /**
          * Register a component factory (or `{ create, update }` definition).
@@ -1469,34 +1490,28 @@
 
         replaceChildren: function(parent, nodes) {
             if (!parent) return parent;
-
-            const list = nodes || [];
-            const retained = new Set();
-            if (list.length > 0) {
-                collectRetainedNodes(parent, list, retained);
-            }
-            clearUnretainedChildren(parent, retained);
-
-            if (list.length === 0) return parent;
-
-            const frag = document.createDocumentFragment();
-            const mountTargets = [];
-            for (let i = 0; i < list.length; i++) {
-                const node = list[i];
-                if (!node) continue;
-                collectMountTargets(node, mountTargets);
-                frag.appendChild(node);
-            }
-
-            parent.appendChild(frag);
-            flushMounts(parent, mountTargets);
-            return parent;
+            return replaceContent(parent, nodes || []);
         },
 
-        render: function(parent, items, nameOrDef, extra) {
+        render: function(parent, contentOrItems, nameOrDef, extra) {
+            if (arguments.length < 3 || nameOrDef === undefined) {
+                if (!parent) return parent;
+                if (contentOrItems === null || contentOrItems === undefined || contentOrItems === false) {
+                    mw.component.clear(parent);
+                    return parent;
+                }
+                if (isElementOptionsArg(contentOrItems)) {
+                    return mw.element.patch(parent, contentOrItems);
+                }
+                if (typeof contentOrItems === 'string' || typeof contentOrItems === 'number') {
+                    return mw.element.patch(parent, { text: contentOrItems });
+                }
+                return replaceContent(parent, contentOrItems);
+            }
+
             if (!parent) return [];
 
-            const list = items || [];
+            const list = contentOrItems || [];
             const keySpec = extra && (typeof extra.key === 'function' || typeof extra.key === 'string')
                 ? extra.key
                 : null;
