@@ -1,7 +1,7 @@
 {
   "name": "micro-web",
-  "version": "1.1.0",
-  "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store, mw.router & mw.ui plugins",
+  "version": "1.2.0",
+  "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store, mw.router, mw.ui & mw.grid plugins",
   "author": "pariad84",
   "license": "MIT",
   "keywords": [
@@ -13,7 +13,9 @@
     "crud",
     "localstorage",
     "router",
-    "spa"
+    "spa",
+    "datagrid",
+    "table"
   ],
   "engines": {
     "node": ">=18.0.0"
@@ -72,6 +74,16 @@
       "require": {
         "types": "./plugins/mw.ui.d.ts",
         "default": "./plugins/mw.ui.js"
+      }
+    },
+    "./grid": {
+      "import": {
+        "types": "./plugins/mw.grid.d.ts",
+        "default": "./plugins/mw.grid.mjs"
+      },
+      "require": {
+        "types": "./plugins/mw.grid.d.ts",
+        "default": "./plugins/mw.grid.js"
       }
     }
   },

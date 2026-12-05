@@ -215,15 +215,16 @@ const { default: mw, element, h, svg, component, event, data, use, createInstanc
 const { default: storePlugin } = await import('./plugins/mw.store.mjs');
 const { default: routerPlugin } = await import('./plugins/mw.router.mjs');
 const { default: uiPlugin } = await import('./plugins/mw.ui.mjs');
+const { default: gridPlugin } = await import('./plugins/mw.grid.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.1.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.1.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.1.0');
-        assert.equal(mw.version, '1.1.0');
+describe('mw.js v1.2.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.2.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.2.0');
+        assert.equal(mw.version, '1.2.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -261,6 +262,7 @@ describe('mw.js v1.1.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.store.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.router.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.ui.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./plugins/mw.grid.js', import.meta.url), 'utf8'), sandbox);
 
         assert.equal(typeof sandbox.mw.store, 'function');
         assert.equal(typeof sandbox.mw.store.configure, 'function');
@@ -270,6 +272,8 @@ describe('mw.js v1.1.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         assert.equal(typeof sandbox.mw.ui.confirm, 'function');
         assert.equal(typeof sandbox.mw.ui.tabs, 'function');
         assert.equal(typeof sandbox.mw.ui.dropdown, 'function');
+        assert.equal(typeof sandbox.mw.grid, 'function');
+        assert.equal(typeof sandbox.mw.grid.configure, 'function');
         const row = await sandbox.mw.store({ key: 'demo' }).add({ item: { title: 'browser-ok' } });
         assert.equal(row.id, 1);
         assert.equal((await sandbox.mw.store({ key: 'demo' }).get({ id: 1 })).title, 'browser-ok');
@@ -1131,5 +1135,123 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         tabs.destroy();
         d1.destroy();
         d2.destroy();
+    });
+});
+
+describe('mw.grid (plugin) — Columns, sort, search/filter, keyed reuse, selection, pagination, and CSV', () => {
+    beforeEach(() => {
+        component.clear({ target: document.head });
+        component.clear({ target: document.body });
+    });
+
+    it('renders declarative columns, sorts naturally, searches, filters, paginates, and exports CSV', () => {
+        const app = createInstance().use({ plugin: gridPlugin });
+        const host = app.element.h({ tag: 'div' });
+        document.body.appendChild(host);
+
+        const clicked = [];
+        const rows = [
+            { id: 1, name: 'Item 10', dept: 'Eng', salary: 90 },
+            { id: 2, name: 'Item 2', dept: 'Design', salary: 120 },
+            { id: 3, name: 'Alice, "A"', dept: 'Eng', salary: 110 },
+            { id: 4, name: 'Bob', dept: 'Ops', salary: 80 },
+            { id: 5, name: 'Carol', dept: 'Eng', salary: 150 }
+        ];
+
+        const g = app.grid({
+            target: host,
+            rows,
+            pageSize: 2,
+            selectable: true,
+            columns: [
+                { key: 'name', label: 'Name', sortable: true },
+                { key: 'dept', label: 'Dept', sortable: true },
+                { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value}` }
+            ],
+            onRowClick: ({ row }) => clicked.push(row.id)
+        });
+
+        // Style auto-injected once
+        assert.equal(document.getElementById('mw-grid-styles').tagName, 'STYLE');
+        assert.equal(g.getState().totalPages, 3);
+        assert.equal(g.el.querySelectorAll('tr.mw-grid-row').length, 2);
+
+        // Sort descending by salary via header click -> Carol (150), Item 2 (120) on page 1
+        g.setSort({ key: 'salary', dir: 'desc' });
+        const trs1 = g.el.querySelectorAll('tr.mw-grid-row');
+        assert.equal(trs1[0].querySelectorAll('td.mw-grid-td')[1].textContent, 'Carol');
+        assert.equal(trs1[0].querySelectorAll('td.mw-grid-td')[3].textContent, '$150');
+        assert.equal(trs1[1].querySelectorAll('td.mw-grid-td')[1].textContent, 'Item 2');
+
+        // Natural sort on name ascending: Alice, Bob, Carol, Item 2, Item 10
+        g.setSort({ key: 'name', dir: 'asc' });
+        g.setPage({ page: 3 });
+        assert.equal(g.el.querySelectorAll('tr.mw-grid-row')[0].querySelectorAll('td.mw-grid-td')[1].textContent, 'Item 10');
+
+        // Search + filter
+        g.setSearch({ query: 'eng' });
+        assert.equal(g.getState().filtered, 3);
+        g.setFilter({ fn: (r) => r.salary >= 110 });
+        assert.equal(g.getState().filtered, 2);
+
+        // Row click fires callback
+        g.el.querySelectorAll('tr.mw-grid-row')[0].dispatchEvent({ type: 'click', target: g.el.querySelectorAll('td.mw-grid-td')[1] });
+        assert.deepEqual(clicked, [3]);
+
+        // CSV escaping for quotes & commas
+        const csv = g.toCsv();
+        assert.equal(csv.split('\r\n')[0], 'Name,Dept,Salary');
+        assert.equal(csv.split('\r\n')[1], '"Alice, ""A""",Eng,110');
+
+        // Empty state
+        g.setSearch({ query: 'nonexistent-xyz' });
+        assert.equal(g.el.querySelectorAll('td.mw-grid-empty').length, 1);
+
+        g.destroy();
+    });
+
+    it('tracks selection with indeterminate header state, prunes stale keys on setRows, and reuses keyed TR nodes', () => {
+        const app = createInstance().use({ plugin: gridPlugin, options: { injectStyles: false } });
+        const selLog = [];
+        const g = app.grid({
+            pageSize: 0,
+            selectable: true,
+            rows: [
+                { id: 'a', label: 'Alpha', score: 10 },
+                { id: 'b', label: 'Beta', score: 30 },
+                { id: 'c', label: 'Gamma', score: 20 }
+            ],
+            columns: [
+                { key: 'label', label: 'Label', sortable: true },
+                { key: 'score', label: 'Score', sortable: true }
+            ],
+            onSelect: ({ keys }) => selLog.push(keys.slice())
+        });
+
+        assert.equal(document.getElementById('mw-grid-styles'), null);
+
+        // Keyed TR reuse across sort
+        const beforeRows = g.el.querySelectorAll('tr.mw-grid-row');
+        const trA = beforeRows[0];
+        const trB = beforeRows[1];
+        g.setSort({ key: 'score', dir: 'desc' });
+        const afterRows = g.el.querySelectorAll('tr.mw-grid-row');
+        assert.equal(afterRows[0], trB);
+        assert.equal(afterRows[2], trA);
+
+        // Partial selection -> header indeterminate = true
+        g.setSelected({ keys: ['b'] });
+        const headerChk = g.el.querySelectorAll('th.mw-grid-check-col')[0].childNodes[0];
+        assert.equal(headerChk.checked, false);
+        assert.equal(headerChk.indeterminate, true);
+        assert.equal(g.getSelected().length, 1);
+        assert.equal(g.toCsv({ selectedOnly: true }).split('\r\n').length, 2);
+
+        // Prune removed row on setRows
+        g.setRows({ rows: [{ id: 'a', label: 'Alpha', score: 10 }] });
+        assert.equal(g.getSelected().length, 0);
+        assert.equal(headerChk.indeterminate, false);
+
+        g.destroy();
     });
 });

@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.1.0)
+# micro-web (`mw.js` v1.2.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
@@ -10,6 +10,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / *
 | `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 | `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
+| `plugins/mw.grid.min.js` | Optional plugin (`mw.grid` data grid + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
 
 ## Design Principles
 
@@ -91,19 +92,21 @@ Drop a single `<script>` tag — no bundler or server required:
 </script>
 ```
 
-### Optional Plugins: `mw.store`, `mw.router`, `mw.ui`
+### Optional Plugins: `mw.store`, `mw.router`, `mw.ui`, `mw.grid`
 
-Load `plugins/mw.store.min.js`, `plugins/mw.router.min.js`, or `plugins/mw.ui.min.js` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
+Load any plugin under `plugins/` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
 import router from 'micro-web/router';
 import ui from 'micro-web/ui';
+import grid from 'micro-web/grid';
 
 use({ plugin: store, options: { prefix: 'app:' } });
 use({ plugin: router, options: { mode: 'hash' } });
 use({ plugin: ui, options: { injectStyles: true } }); // pass false for headless mode
+use({ plugin: grid, options: { injectStyles: true } });
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: 'Buy milk', done: false } });
@@ -123,8 +126,19 @@ if (await mw.ui.confirm({ title: 'Delete?', message: 'Cannot be undone.', danger
   mw.ui.toast({ message: 'Deleted.', type: 'success' });
 }
 
+const table = mw.grid({
+  target: document.getElementById('grid'),
+  rows: [{ id: 1, name: 'Alice', salary: 95000 }],
+  selectable: true,
+  pageSize: 20,
+  columns: [
+    { key: 'name', label: 'Name', sortable: true },
+    { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value.toLocaleString()}` }
+  ]
+});
+
 // Isolated instance (for micro-frontends or tests)
-const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui });
+const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui }).use({ plugin: grid });
 ```
 
 ### Writing a Custom Plugin (`mw.use`)
@@ -202,6 +216,21 @@ Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (overrid
 | `mw.ui.tabs({ target?, items, active?, onChange? })` | Accessible ARIA tabs (`ArrowLeft`/`ArrowRight`/`Home`/`End`, lazy content, `owner` cleanup); returns `{ el, select({ id }), current(), destroy() }` |
 | `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | Accessible dropdown menu (single-open, outside click & ESC close, arrow navigation); returns `{ el, open(), close(), toggle(), isOpen(), destroy() }` |
 
+### Optional Plugin — `plugins/mw.grid.js` (12 methods)
+
+Shares `--mw-ui-*` CSS variables with `mw.ui` (auto-injects `<style id="mw-grid-styles">`, opt-out with `injectStyles: false`) and reuses keyed `<tr>` DOM nodes via `mw.component.render`:
+
+| Method | Purpose |
+| --- | --- |
+| `mw.grid({ target?, columns, rows?, key?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })` | Create a data grid; returns `{ el, ... }` |
+| `mw.grid.configure({ injectStyles? })` | Configure style auto-injection |
+| `grid.setRows({ rows })` / `setSearch({ query })` / `setFilter({ fn })` | Update dataset, text search, or custom filter predicate (auto-prunes stale selections) |
+| `grid.setSort({ key, dir? })` / `setPage({ page })` | Control natural sorting and 1-based pagination |
+| `grid.getSelected()` / `setSelected({ keys })` / `clearSelection()` | Manage multi-row selection with automatic header `indeterminate` sync |
+| `grid.getState()` | Return `{ total, filtered, page, pageSize, totalPages, sort, search, selectedKeys }` |
+| `grid.toCsv({ delimiter?, selectedOnly? }?)` | Export filtered/sorted (or selected) rows as RFC 4180 CSV string |
+| `grid.destroy()` | Clean up grid listeners and remove from DOM |
+
 ---
 
 ## Module Details
@@ -237,6 +266,7 @@ Open directly in a browser — zero build step:
 - **[examples/issues.html](./examples/issues.html)** *(Core + `mw.store`)* — Mini Issue Tracker with `localStorage` persistence, Kanban ↔ Paginated Table view switching, single & batch CRUD (`add`/`set`/`remove`/`clear`), built-in `mw.store` filtering/sorting/pagination, and `store:*` wildcard monitor
 - **[examples/spa.html](./examples/spa.html)** *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
 - **[examples/ui.html](./examples/ui.html)** *(Core + `mw.ui`)* — UI Primitives Showcase demonstrating all 5 widgets (`toast`, `modal`, stacked `confirm`, `dropdown`, `tabs`) plus instant Dark/Light theming via `--mw-ui-*` CSS variables
+- **[examples/grid.html](./examples/grid.html)** *(Core + `mw.grid` + `mw.ui`)* — Employee Directory Data Grid with 120 rows, natural column sorting, search & department filtering, `indeterminate` multi-selection, CSV export preview, bulk delete confirm, row detail modal, pagination, and Dark/Light theming
 
 ---
 

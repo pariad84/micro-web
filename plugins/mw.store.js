@@ -1,5 +1,5 @@
 /**
- * mw.store.js v1.1.0 — Optional localStorage (+ memory fallback) CRUD store extension for micro-web
+ * mw.store.js v1.2.0 — Optional localStorage (+ memory fallback) CRUD store extension for micro-web
  * Browser: load after mw.js / mw.min.js to auto-register mw.store
  * ESM/CJS: mw.use({ plugin: store, options: { prefix: 'mw:' } })
  */

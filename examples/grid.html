@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web — Data Grid Showcase (Core + mw.grid + mw.ui)</title>
+    <style>
+        :root {
+            --page-bg: #f5f7fb;
+            --page-ink: #0f172a;
+            --page-muted: #64748b;
+            --page-line: #e2e8f0;
+        }
+        body.dark {
+            --page-bg: #0f172a;
+            --page-ink: #f8fafc;
+            --page-muted: #94a3b8;
+            --page-line: #334155;
+            --mw-ui-bg: #162033;
+            --mw-ui-surface: #1e293b;
+            --mw-ui-ink: #f8fafc;
+            --mw-ui-muted: #94a3b8;
+            --mw-ui-border: #334155;
+            --mw-ui-accent: #6366f1;
+            --mw-ui-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--page-bg);
+            color: var(--page-ink);
+            line-height: 1.5;
+            padding: 24px 16px 64px;
+            transition: background .15s, color .15s;
+        }
+        .wrap { max-width: 1080px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(59, 91, 219, .14);
+            color: var(--mw-ui-accent, #3b5bdb);
+            white-space: nowrap;
+        }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        input[type="text"], select {
+            font: inherit;
+            font-size: 13px;
+            padding: 7px 11px;
+            border: 1px solid var(--mw-ui-border, #e2e8f0);
+            border-radius: 8px;
+            background: var(--mw-ui-surface, #fff);
+            color: var(--mw-ui-ink, #0f172a);
+        }
+        .badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .badge.Active { background: rgba(12, 166, 120, .14); color: #0ca678; }
+        .badge.Pending { background: rgba(230, 119, 0, .14); color: #e67700; }
+        .badge.Paused { background: rgba(100, 116, 139, .18); color: var(--page-muted); }
+        pre.csv-preview {
+            margin: 0;
+            padding: 12px;
+            border-radius: 8px;
+            background: var(--mw-ui-bg, #f8fafc);
+            border: 1px solid var(--mw-ui-border, #e2e8f0);
+            font-size: 12px;
+            overflow: auto;
+            max-height: 260px;
+            white-space: pre;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <script src="../mw.min.js"></script>
+    <script src="../plugins/mw.ui.min.js"></script>
+    <script src="../plugins/mw.grid.min.js"></script>
+    <script>
+        (function() {
+            const { h } = mw.element;
+            const { render } = mw.component;
+
+            const DEPTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Operations'];
+            const STATUSES = ['Active', 'Pending', 'Paused'];
+            const NAMES = ['Kim Minjun', 'Lee Seoyeon', 'Park Jiho', 'Choi Yuna', 'Jung Dohyun', 'Kang Jieun', 'Cho Hyunwoo', 'Yoon Haeun', 'Jang Woobin', 'Lim Sua'];
+
+            let rows = Array.from({ length: 120 }, (_, i) => ({
+                id: i + 1,
+                code: 'EMP-' + String(i + 1).padStart(3, '0'),
+                name: NAMES[i % NAMES.length] + ' #' + (Math.floor(i / NAMES.length) + 1),
+                dept: DEPTS[i % DEPTS.length],
+                status: STATUSES[i % STATUSES.length],
+                salary: 52000 + ((i * 7919) % 75) * 1000
+            }));
+
+            let dark = false;
+            const themeBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'mw-btn',
+                id: 'theme-btn',
+                text: 'Dark Theme',
+                onClick: () => {
+                    dark = !dark;
+                    document.body.classList.toggle('dark', dark);
+                    render({ target: themeBtn, text: dark ? 'Light Theme' : 'Dark Theme' });
+                }
+            });
+
+            const deleteBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'mw-btn mw-btn-danger',
+                id: 'bulk-delete-btn',
+                disabled: true,
+                text: 'Delete Selected (0)',
+                onClick: async () => {
+                    const sel = grid.getSelected();
+                    if (sel.length === 0) return;
+                    const ok = await mw.ui.confirm({
+                        title: 'Delete Selected Rows?',
+                        message: 'Remove ' + sel.length + ' selected employee record(s) from the table?',
+                        confirmText: 'Delete',
+                        danger: true
+                    });
+                    if (!ok) return;
+                    const drop = new Set(sel.map((r) => r.id));
+                    rows = rows.filter((r) => !drop.has(r.id));
+                    grid.setRows({ rows });
+                    mw.ui.toast({ message: 'Removed ' + sel.length + ' row(s).', type: 'success' });
+                }
+            });
+
+            const csvBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'mw-btn',
+                id: 'csv-btn',
+                text: 'Export CSV',
+                onClick: () => {
+                    const sel = grid.getSelected();
+                    const csv = grid.toCsv({ selectedOnly: sel.length > 0 });
+                    const previewLines = csv.split('\r\n').slice(0, 12).join('\n');
+                    const m = mw.ui.modal({
+                        title: sel.length > 0 ? ('CSV Export (' + sel.length + ' selected)') : 'CSV Export (filtered rows)',
+                        width: '620px',
+                        body: h({ tag: 'pre', class: 'csv-preview', text: previewLines }),
+                        footer: h({ tag: 'button', type: 'button', class: 'mw-btn mw-btn-primary', text: 'Close', onClick: () => m.close() })
+                    });
+                }
+            });
+
+            const searchInput = h({
+                tag: 'input',
+                type: 'text',
+                id: 'grid-search',
+                placeholder: 'Search code, name, dept...',
+                onInput: () => grid.setSearch({ query: searchInput.value })
+            });
+
+            const deptSelect = h({
+                tag: 'select',
+                id: 'dept-filter',
+                onChange: () => {
+                    const v = deptSelect.value;
+                    grid.setFilter({ fn: v === 'All' ? null : (r) => r.dept === v });
+                },
+                children: ['All', ...DEPTS].map((d) => h({ tag: 'option', value: d, text: d === 'All' ? 'All Departments' : d }))
+            });
+
+            const gridHost = h({ tag: 'div', id: 'grid-host' });
+
+            const grid = mw.grid({
+                target: gridHost,
+                key: 'id',
+                rows,
+                pageSize: 15,
+                selectable: true,
+                columns: [
+                    { key: 'code', label: 'Code', sortable: true, width: '110px' },
+                    { key: 'name', label: 'Employee', sortable: true },
+                    { key: 'dept', label: 'Department', sortable: true },
+                    {
+                        key: 'status',
+                        label: 'Status',
+                        sortable: true,
+                        render: ({ value }) => h({ tag: 'span', class: ['badge', String(value)], text: String(value) })
+                    },
+                    {
+                        key: 'salary',
+                        label: 'Salary',
+                        sortable: true,
+                        align: 'right',
+                        render: ({ value }) => '$' + Number(value).toLocaleString()
+                    }
+                ],
+                onSelect: ({ rows: sel }) => {
+                    render({
+                        target: deleteBtn,
+                        disabled: sel.length === 0,
+                        text: 'Delete Selected (' + sel.length + ')'
+                    });
+                },
+                onRowClick: ({ row }) => {
+                    const m = mw.ui.modal({
+                        title: row.code + ' — ' + row.name,
+                        body: h({
+                            tag: 'div',
+                            children: [
+                                h({ tag: 'p', style: { margin: '0 0 6px' }, text: 'Department: ' + row.dept }),
+                                h({ tag: 'p', style: { margin: '0 0 6px' }, text: 'Status: ' + row.status }),
+                                h({ tag: 'p', style: { margin: '0' }, text: 'Salary: $' + row.salary.toLocaleString() })
+                            ]
+                        }),
+                        footer: h({ tag: 'button', type: 'button', class: 'mw-btn mw-btn-primary', text: 'Close', onClick: () => m.close() })
+                    });
+                }
+            });
+
+            render({
+                target: document.getElementById('app'),
+                children: [
+                    h({
+                        tag: 'header',
+                        children: [
+                            h({
+                                tag: 'div',
+                                class: 'title-group',
+                                children: [
+                                    h({ tag: 'h1', text: 'Employee Directory Grid' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.js core' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.grid' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.ui' })
+                                ]
+                            }),
+                            themeBtn
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'toolbar',
+                        children: [
+                            h({ tag: 'div', class: 'controls', children: [searchInput, deptSelect] }),
+                            h({ tag: 'div', class: 'controls', children: [csvBtn, deleteBtn] })
+                        ]
+                    }),
+                    gridHost
+                ]
+            });
+        })();
+    </script>
+</body>
+</html>

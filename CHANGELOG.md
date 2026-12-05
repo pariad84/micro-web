@@ -2,6 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.2.0] - 2026-12-05
+
+- **Optional Data Grid Plugin (`plugins/mw.grid.js` — 4.3 KB gzip / 3.8 KB brotli)**:
+  - **`mw.grid({ target?, columns, rows?, key?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })`**: Declarative zero-dependency data grid with natural sorting, text search & custom filter, keyed `<tr>` reuse via `mw.component.render`, multi-row selection with `indeterminate` select-all sync, pagination, RFC 4180 `toCsv()`, `--mw-ui-*` CSS-variable theming (`injectStyles: false` opt-out), `micro-web/grid` subpath export, and browser auto-registration.
+- **Examples**:
+  - Added `examples/grid.html` (Core + `mw.grid` + `mw.ui` 120-row employee directory grid with CSV export, bulk delete confirm, row detail modal, and Dark/Light theming).
+
 ## [1.1.0] - 2026-12-05
 
 - **Optional Router Plugin (`plugins/mw.router.js` — 3.2 KB gzip / 2.9 KB brotli)**:
