@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web v1.0 — 500-Row Grid &amp; Live SVG Dashboard (Core Only)</title>
+    <style>
+        :root {
+            --bg: #f4f6fa;
+            --card: #ffffff;
+            --ink: #111827;
+            --muted: #6b7280;
+            --line: #e5e7eb;
+            --accent: #3b5bdb;
+            --accent-soft: #eef2ff;
+            --green: #0ca678;
+            --green-soft: #e6fcf5;
+            --amber: #e67700;
+            --amber-soft: #fff4e6;
+            --rose: #e03131;
+            --rose-soft: #fff5f5;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.45;
+            padding: 24px 16px 56px;
+        }
+        .wrap { max-width: 1200px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .title-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+        .pill.perf { background: var(--green-soft); color: var(--green); font-variant-numeric: tabular-nums; }
+        .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        button {
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--ink);
+            cursor: pointer;
+            transition: background .15s, border-color .15s;
+        }
+        button:hover { background: var(--bg); }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.primary:hover { background: #2f4bc4; }
+        button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+        button.danger { color: var(--rose); border-color: #ffc9c9; background: var(--rose-soft); }
+        button.danger:hover { background: #ffe3e3; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .hidden { display: none !important; }
+
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 16px 18px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+        }
+        .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+        .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+        .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+        .charts {
+            display: grid;
+            grid-template-columns: 1.6fr 1fr;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+        @media (max-width: 820px) { .charts { grid-template-columns: 1fr; } }
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .card-head h2 { margin: 0; font-size: 14px; font-weight: 700; }
+        .card-head .hint { font-size: 12px; color: var(--muted); }
+        .chart-svg { width: 100%; height: 170px; display: block; }
+        .bar-group { cursor: pointer; }
+        .bar-group:hover rect.bar { opacity: 0.82; }
+        .donut-wrap { display: flex; align-items: center; gap: 18px; justify-content: center; min-height: 170px; }
+        .legend { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+        .legend-item { display: flex; align-items: center; gap: 8px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .toolbar input[type="text"],
+        .toolbar select {
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 13px;
+            background: var(--card);
+            color: var(--ink);
+        }
+        .toolbar input[type="text"] { flex: 1; min-width: 180px; }
+        .range-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--muted);
+            background: var(--bg);
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+        }
+        .range-wrap strong { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 24px; }
+        .spacer { flex: 1; }
+
+        .bulk-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            border-radius: 10px;
+            background: var(--accent-soft);
+            border: 1px solid #c5d1ff;
+            font-size: 13px;
+        }
+        .bulk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--card); }
+        th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        th {
+            background: #f9fafb;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--muted);
+            user-select: none;
+        }
+        th.sortable { cursor: pointer; }
+        th.sortable:hover { color: var(--ink); background: #f3f4f6; }
+        th.sorted { color: var(--accent); }
+        tr.selected td { background: #f5f7ff; }
+        tbody tr:hover td { background: #fafafa; }
+        tbody tr.selected:hover td { background: #edf1ff; }
+        .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .status-active { background: var(--green-soft); color: var(--green); }
+        .status-remote { background: var(--accent-soft); color: var(--accent); }
+        .status-leave { background: var(--amber-soft); color: var(--amber); }
+
+        .skills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+        .skill-tag {
+            font-size: 11px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            color: var(--muted);
+        }
+        .score-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-variant-numeric: tabular-nums;
+        }
+        .score-track {
+            width: 56px;
+            height: 6px;
+            background: var(--line);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .score-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 12px;
+        }
+        .emp-card {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 14px;
+            background: var(--card);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .emp-card.selected { border-color: var(--accent); background: #f8f9ff; }
+        .emp-card-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+        .emp-name { font-weight: 700; font-size: 14px; }
+        .emp-sub { font-size: 12px; color: var(--muted); }
+        .emp-metrics {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            padding-top: 6px;
+            border-top: 1px solid var(--line);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .pager {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 14px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .pager-btns { display: flex; gap: 6px; align-items: center; }
+
+        .event-strip {
+            margin-top: 14px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: #111827;
+            color: #e5e7eb;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .event-strip .ev-tag { color: #74c0fc; font-weight: 700; }
+
+        /* Modal */
+        .backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(17, 24, 39, 0.45);
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            z-index: 50;
+        }
+        .modal {
+            width: 100%;
+            max-width: 480px;
+            background: var(--card);
+            border-radius: 14px;
+            padding: 20px 22px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+        .modal h3 { margin: 0 0 14px; font-size: 16px; }
+        .field { margin-bottom: 12px; }
+        .field > label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+        .field input[type="text"],
+        .field input[type="number"],
+        .field select,
+        .field textarea {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font: inherit;
+            font-size: 13px;
+        }
+        .form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .inline-group { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+        .inline-group label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+        .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <!-- 순수 코어 mw.min.js만 로드 (mw.store.js 미사용) -->
+    <script src="../mw.min.js"></script>
+    <script>
+        const { h, svg } = mw.element;
+        const { render } = mw.component;
+        const { on, emit } = mw.event;
+        const { get, set, reset } = mw.data;
+
+        // ---------------------------------------------------------------------
+        // 1. 500건 결정적 시드 데이터 생성 (순수 메모리)
+        // ---------------------------------------------------------------------
+        const DEPTS = ['Engineering', 'Design', 'Product', 'Data', 'Ops'];
+        const DEPT_COLORS = {
+            Engineering: '#3b5bdb',
+            Design: '#ae3ec9',
+            Product: '#0ca678',
+            Data: '#f08c00',
+            Ops: '#495057'
+        };
+        const STATUSES = ['active', 'remote', 'leave'];
+        const STATUS_LABEL = { active: '재직', remote: '원격', leave: '휴직' };
+        const STATUS_COLOR = { active: '#0ca678', remote: '#3b5bdb', leave: '#e67700' };
+        const ALL_SKILLS = ['JS', 'TS', 'UI', 'SQL', 'AI'];
+        const ROLES = {
+            Engineering: ['Frontend Dev', 'Backend Dev', 'Platform Eng', 'Staff Eng'],
+            Design: ['Product Designer', 'Design System', 'UX Researcher'],
+            Product: ['Product Manager', 'Growth PM', 'Tech PM'],
+            Data: ['Data Engineer', 'ML Scientist', 'BI Analyst'],
+            Ops: ['SRE', 'Cloud Architect', 'Security Eng']
+        };
+        const LAST = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신'];
+        const FIRST = ['민수', '서연', '지훈', '유진', '도현', '하은', '준호', '지민', '현우', '수빈', '태윤', '예린', '성민', '채원', '건우', '소윤'];
+
+        let nextId = 1;
+        function seedRecords(count) {
+            const list = [];
+            for (let i = 0; i < count; i++) {
+                const dept = DEPTS[(i * 7 + (i % 5)) % DEPTS.length];
+                const roles = ROLES[dept];
+                const role = roles[i % roles.length];
+                const status = i % 11 === 0 ? 'leave' : (i % 3 === 0 ? 'remote' : 'active');
+                const skills = ALL_SKILLS.filter((_, idx) => ((i + idx * 3) % 5) < 2);
+                if (skills.length === 0) skills.push(ALL_SKILLS[i % ALL_SKILLS.length]);
+                list.push({
+                    id: nextId++,
+                    name: LAST[i % LAST.length] + FIRST[(i * 3 + Math.floor(i / 7)) % FIRST.length],
+                    dept,
+                    role,
+                    status,
+                    salary: 4200 + ((i * 37) % 68) * 100,
+                    score: 52 + ((i * 19 + 7) % 49),
+                    skills,
+                    note: ''
+                });
+            }
+            return list;
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. 앱 상태 (필터, 정렬, 페이지, 뷰, 선택, 모달)
+        // ---------------------------------------------------------------------
+        let records = seedRecords(500);
+        const state = {
+            search: '',
+            dept: 'ALL',
+            status: 'ALL',
+            minScore: 0,
+            sortField: 'id',
+            sortDir: 'asc',
+            page: 1,
+            pageSize: 15,
+            view: 'grid', // 'grid' | 'cards'
+            selected: new Set(),
+            editingId: null,
+            modalOpen: false
+        };
+
+        let cachedView = { filtered: [], pageRows: [], totalPages: 1 };
+
+        function computeView() {
+            const q = state.search.trim().toLowerCase();
+            const filtered = records.filter((r) => {
+                if (state.dept !== 'ALL' && r.dept !== state.dept) return false;
+                if (state.status !== 'ALL' && r.status !== state.status) return false;
+                if (r.score < state.minScore) return false;
+                if (q) {
+                    const hit = r.name.toLowerCase().includes(q)
+                        || r.role.toLowerCase().includes(q)
+                        || r.dept.toLowerCase().includes(q)
+                        || r.skills.some((s) => s.toLowerCase().includes(q));
+                    if (!hit) return false;
+                }
+                return true;
+            });
+
+            const dir = state.sortDir === 'desc' ? -1 : 1;
+            const field = state.sortField;
+            filtered.sort((a, b) => {
+                const av = a[field];
+                const bv = b[field];
+                if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+                return String(av).localeCompare(String(bv), 'ko') * dir;
+            });
+
+            const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+            if (state.page > totalPages) state.page = totalPages;
+            const start = (state.page - 1) * state.pageSize;
+            cachedView = {
+                filtered,
+                pageRows: filtered.slice(start, start + state.pageSize),
+                totalPages
+            };
+            return cachedView;
+        }
+
+        const fmtSalary = (n) => n.toLocaleString('ko-KR') + '만';
+
+        // ---------------------------------------------------------------------
+        // 3. UI 요소 구성
+        // ---------------------------------------------------------------------
+        const perfPill = h({ tag: 'span', class: 'pill perf', text: 'render: - ms' });
+        const gridViewBtn = h({
+            tag: 'button',
+            type: 'button',
+            class: 'active',
+            text: '테이블 뷰',
+            onClick: () => switchView('grid')
+        });
+        const cardViewBtn = h({
+            tag: 'button',
+            type: 'button',
+            text: '카드 뷰',
+            onClick: () => switchView('cards')
+        });
+
+        const kpiCard = (label, key, subKey) => h({
+            tag: 'div',
+            class: 'card',
+            children: [
+                h({ tag: 'div', class: 'kpi-label', text: label }),
+                h({ tag: 'div', class: 'kpi-val', 'data-mw-bind': key, text: '-' }),
+                h({ tag: 'div', class: 'kpi-sub', 'data-mw-bind': subKey, text: '' })
+            ]
+        });
+
+        const kpiBar = h({
+            tag: 'section',
+            class: 'kpis',
+            children: [
+                kpiCard('조회 인원', 'count', 'countSub'),
+                kpiCard('평균 연봉', 'avgSalary', 'salarySub'),
+                kpiCard('평균 성과 점수', 'avgScore', 'scoreSub'),
+                kpiCard('선택 / 전체', 'selectedInfo', 'pageInfo')
+            ]
+        });
+
+        const barChartHost = h({ tag: 'div' });
+        const donutChartHost = h({ tag: 'div' });
+
+        const minScoreLabel = h({ tag: 'strong', text: '0' });
+        const filterForm = h({
+            tag: 'form',
+            class: 'toolbar',
+            onSubmit: (e) => e.preventDefault(),
+            onInput: () => syncFiltersFromForm(),
+            onChange: () => syncFiltersFromForm(),
+            children: [
+                h({ tag: 'input', name: 'search', type: 'text', placeholder: '이름, 직무, 스킬 검색...' }),
+                h({
+                    tag: 'select',
+                    name: 'dept',
+                    children: [
+                        h({ tag: 'option', value: 'ALL', text: '전체 부서' }),
+                        ...DEPTS.map((d) => h({ tag: 'option', value: d, text: d }))
+                    ]
+                }),
+                h({
+                    tag: 'select',
+                    name: 'status',
+                    children: [
+                        h({ tag: 'option', value: 'ALL', text: '전체 상태' }),
+                        ...STATUSES.map((s) => h({ tag: 'option', value: s, text: STATUS_LABEL[s] }))
+                    ]
+                }),
+                h({
+                    tag: 'label',
+                    class: 'range-wrap',
+                    children: [
+                        h({ tag: 'span', text: '최소점수' }),
+                        h({ tag: 'input', name: 'minScore', type: 'range', min: 0, max: 95, step: 5, value: 0 }),
+                        minScoreLabel
+                    ]
+                }),
+                h({
+                    tag: 'select',
+                    name: 'pageSize',
+                    children: [15, 50, 100, 500].map((n) =>
+                        h({ tag: 'option', value: String(n), text: `${n}행씩 보기` })
+                    )
+                }),
+                h({
+                    tag: 'button',
+                    type: 'button',
+                    text: '필터 초기화',
+                    onClick: () => {
+                        reset({ target: filterForm });
+                        set({ target: filterForm, values: { dept: 'ALL', status: 'ALL', minScore: 0, pageSize: '15' } });
+                        syncFiltersFromForm();
+                    }
+                })
+            ]
+        });
+
+        const bulkCountEl = h({ tag: 'strong', text: '0명 선택됨' });
+        const bulkBar = h({
+            tag: 'div',
+            class: 'bulk-bar hidden',
+            children: [
+                bulkCountEl,
+                h({
+                    tag: 'div',
+                    class: 'bulk-actions',
+                    children: [
+                        h({ tag: 'button', type: 'button', text: '일괄 재직 전환', onClick: () => bulkSetStatus('active') }),
+                        h({ tag: 'button', type: 'button', text: '일괄 원격 전환', onClick: () => bulkSetStatus('remote') }),
+                        h({ tag: 'button', type: 'button', class: 'danger', text: '선택 삭제', onClick: () => bulkDelete() }),
+                        h({
+                            tag: 'button',
+                            type: 'button',
+                            text: '선택 해제',
+                            onClick: () => { state.selected.clear(); emit({ name: 'grid:select' }); }
+                        })
+                    ]
+                })
+            ]
+        });
+
+        const viewHost = h({ tag: 'div' });
+
+        const pagerInfo = h({ tag: 'span', text: '' });
+        const prevBtn = h({ tag: 'button', type: 'button', text: '이전', onClick: () => goPage(state.page - 1) });
+        const nextBtn = h({ tag: 'button', type: 'button', text: '다음', onClick: () => goPage(state.page + 1) });
+        const pageNumEl = h({ tag: 'strong', text: '1 / 1' });
+        const pagerBar = h({
+            tag: 'div',
+            class: 'pager',
+            children: [
+                pagerInfo,
+                h({ tag: 'div', class: 'pager-btns', children: [prevBtn, pageNumEl, nextBtn] })
+            ]
+        });
+
+        const eventCountEl = h({ tag: 'span', text: 'events: 0' });
+        const eventLastEl = h({ tag: 'span', class: 'ev-tag', text: '-' });
+        const eventStrip = h({
+            tag: 'div',
+            class: 'event-strip',
+            children: [
+                h({ tag: 'span', children: ['wildcard ', h({ tag: 'span', class: 'ev-tag', text: 'grid:*' }), ' → ', eventLastEl] }),
+                eventCountEl
+            ]
+        });
+
+        // ---------------------------------------------------------------------
+        // 4. 편집 모달 (mw.data 전체 컨트롤 타입 테스트)
+        // ---------------------------------------------------------------------
+        const modalTitle = h({ tag: 'h3', text: '인원 추가' });
+        const modalForm = h({
+            tag: 'form',
+            onSubmit: (e) => {
+                e.preventDefault();
+                const input = get({ target: modalForm, coerce: true });
+                const name = (input.name || '').trim();
+                if (!name) return;
+
+                const next = {
+                    name,
+                    dept: input.dept || 'Engineering',
+                    role: (input.role || '').trim() || 'Engineer',
+                    status: input.status || 'active',
+                    salary: Math.max(2000, Math.round(input.salary || 5000)),
+                    score: Math.min(100, Math.max(0, Math.round(input.score || 70))),
+                    skills: Array.isArray(input.skills) ? input.skills : [],
+                    note: input.note || ''
+                };
+
+                if (state.editingId !== null) {
+                    records = records.map((r) => r.id === state.editingId ? { id: r.id, ...next } : r);
+                } else {
+                    records = [{ id: nextId++, ...next }, ...records];
+                    state.page = 1;
+                }
+                closeModal();
+                emit({ name: 'grid:data', payload: { action: state.editingId ? 'edit' : 'add' } });
+            },
+            children: [
+                h({
+                    tag: 'div',
+                    class: 'form-row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '이름' }),
+                                h({ tag: 'input', name: 'name', type: 'text', required: true, placeholder: '홍길동' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '직무' }),
+                                h({ tag: 'input', name: 'role', type: 'text', placeholder: 'Frontend Dev' })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'form-row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '부서' }),
+                                h({
+                                    tag: 'select',
+                                    name: 'dept',
+                                    children: DEPTS.map((d) => h({ tag: 'option', value: d, text: d }))
+                                })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '상태 (radio)' }),
+                                h({
+                                    tag: 'div',
+                                    class: 'inline-group',
+                                    children: STATUSES.map((s) => h({
+                                        tag: 'label',
+                                        children: [
+                                            h({ tag: 'input', name: 'status', type: 'radio', value: s }),
+                                            h({ tag: 'span', text: STATUS_LABEL[s] })
+                                        ]
+                                    }))
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'form-row2',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '연봉 (만원, number)' }),
+                                h({ tag: 'input', name: 'salary', type: 'number', min: 2000, step: 100 })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', text: '성과 점수 (0~100)' }),
+                                h({ tag: 'input', name: 'score', type: 'number', min: 0, max: 100 })
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', text: '보유 스킬 (멀티 checkbox)' }),
+                        h({
+                            tag: 'div',
+                            class: 'inline-group',
+                            children: ALL_SKILLS.map((sk) => h({
+                                tag: 'label',
+                                children: [
+                                    h({ tag: 'input', name: 'skills', type: 'checkbox', value: sk }),
+                                    h({ tag: 'span', text: sk })
+                                ]
+                            }))
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'field',
+                    children: [
+                        h({ tag: 'label', text: '메모 (textarea)' }),
+                        h({ tag: 'textarea', name: 'note', rows: 2, placeholder: '비고 입력...' })
+                    ]
+                }),
+                h({
+                    tag: 'div',
+                    class: 'modal-foot',
+                    children: [
+                        h({ tag: 'button', type: 'button', text: '취소', onClick: () => closeModal() }),
+                        h({ tag: 'button', type: 'submit', class: 'primary', text: '저장' })
+                    ]
+                })
+            ]
+        });
+
+        const modalBackdrop = h({
+            tag: 'div',
+            class: 'backdrop hidden',
+            onClick: (e) => { if (e.target === modalBackdrop) closeModal(); },
+            children: h({ tag: 'div', class: 'modal', children: [modalTitle, modalForm] })
+        });
+
+        function openModal(record) {
+            state.editingId = record ? record.id : null;
+            state.modalOpen = true;
+            reset({ target: modalForm });
+            if (record) {
+                render({ target: modalTitle, text: `인원 수정 (#${record.id})` });
+                set({ target: modalForm, values: record });
+            } else {
+                render({ target: modalTitle, text: '새 인원 추가' });
+                set({ target: modalForm, values: { dept: 'Engineering', status: 'active', salary: 6000, score: 80, skills: ['JS'] } });
+            }
+            render({ target: modalBackdrop, classToggle: { hidden: false } });
+        }
+
+        function closeModal() {
+            state.modalOpen = false;
+            render({ target: modalBackdrop, classToggle: { hidden: true } });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && state.modalOpen) closeModal();
+        });
+
+        // ---------------------------------------------------------------------
+        // 5. 실시간 SVG 차트 렌더링 (mw.element.svg)
+        // ---------------------------------------------------------------------
+        function renderCharts(rows) {
+            const counts = {};
+            const sums = {};
+            DEPTS.forEach((d) => { counts[d] = 0; sums[d] = 0; });
+            rows.forEach((r) => { counts[r.dept]++; sums[r.dept] += r.score; });
+            const maxCount = Math.max(1, ...DEPTS.map((d) => counts[d]));
+
+            const W = 520, H = 170, padL = 16, padB = 34, padT = 22;
+            const plotH = H - padT - padB;
+            const slotW = (W - padL * 2) / DEPTS.length;
+
+            const barSvg = h({
+                tag: 'svg',
+                class: 'chart-svg',
+                viewBox: `0 0 ${W} ${H}`,
+                children: [
+                    svg({ tag: 'line', x1: padL, y1: H - padB, x2: W - padL, y2: H - padB, stroke: '#e5e7eb' }),
+                    ...DEPTS.map((dept, i) => {
+                        const c = counts[dept];
+                        const bh = Math.round((c / maxCount) * plotH);
+                        const x = padL + i * slotW + 14;
+                        const bw = slotW - 28;
+                        const y = H - padB - bh;
+                        const active = state.dept === dept;
+                        const avg = c ? Math.round(sums[dept] / c) : 0;
+                        return svg({
+                            tag: 'g',
+                            class: 'bar-group',
+                            onClick: () => {
+                                const nextDept = state.dept === dept ? 'ALL' : dept;
+                                set({ target: filterForm, values: { dept: nextDept } });
+                                syncFiltersFromForm();
+                            },
+                            children: [
+                                svg({
+                                    tag: 'rect',
+                                    class: 'bar',
+                                    x, y, width: bw, height: Math.max(2, bh), rx: 5,
+                                    fill: DEPT_COLORS[dept],
+                                    opacity: state.dept === 'ALL' || active ? 1 : 0.3
+                                }),
+                                svg({
+                                    tag: 'text',
+                                    x: x + bw / 2,
+                                    y: y - 6,
+                                    'text-anchor': 'middle',
+                                    'font-size': 11,
+                                    'font-weight': 700,
+                                    fill: '#111827',
+                                    text: `${c}명 (${avg}점)`
+                                }),
+                                svg({
+                                    tag: 'text',
+                                    x: x + bw / 2,
+                                    y: H - 12,
+                                    'text-anchor': 'middle',
+                                    'font-size': 11,
+                                    'font-weight': active ? 700 : 500,
+                                    fill: active ? '#3b5bdb' : '#6b7280',
+                                    text: dept
+                                })
+                            ]
+                        });
+                    })
+                ]
+            });
+            render({ target: barChartHost, children: barSvg });
+
+            // 도넛 차트 (상태 분포)
+            const total = rows.length || 1;
+            const sCounts = { active: 0, remote: 0, leave: 0 };
+            rows.forEach((r) => { sCounts[r.status]++; });
+            const R = 52;
+            const C = 2 * Math.PI * R;
+            let offset = 0;
+
+            const arcs = STATUSES.map((s) => {
+                const seg = (sCounts[s] / total) * C;
+                const el = svg({
+                    tag: 'circle',
+                    cx: 72, cy: 72, r: R,
+                    fill: 'none',
+                    stroke: STATUS_COLOR[s],
+                    'stroke-width': 20,
+                    'stroke-dasharray': `${seg} ${C - seg}`,
+                    'stroke-dashoffset': -offset,
+                    transform: 'rotate(-90 72 72)'
+                });
+                offset += seg;
+                return el;
+            });
+
+            render({
+                target: donutChartHost,
+                children: h({
+                    tag: 'div',
+                    class: 'donut-wrap',
+                    children: [
+                        h({
+                            tag: 'svg',
+                            width: 144,
+                            height: 144,
+                            viewBox: '0 0 144 144',
+                            children: [
+                                svg({ tag: 'circle', cx: 72, cy: 72, r: R, fill: 'none', stroke: '#eef0f4', 'stroke-width': 20 }),
+                                ...arcs,
+                                svg({ tag: 'text', x: 72, y: 70, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: '#111827', text: String(rows.length) }),
+                                svg({ tag: 'text', x: 72, y: 86, 'text-anchor': 'middle', 'font-size': 11, fill: '#6b7280', text: 'Filtered' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'legend',
+                            children: STATUSES.map((s) => {
+                                const pct = rows.length ? Math.round((sCounts[s] / rows.length) * 100) : 0;
+                                return h({
+                                    tag: 'div',
+                                    class: 'legend-item',
+                                    children: [
+                                        h({ tag: 'span', class: 'dot', style: { background: STATUS_COLOR[s] } }),
+                                        h({ tag: 'span', text: `${STATUS_LABEL[s]}: ${sCounts[s]}명 (${pct}%)` })
+                                    ]
+                                });
+                            })
+                        })
+                    ]
+                })
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. 그리드 뷰 / 카드 뷰 마운트 (뷰 전환 시 owner 구독 자동 정리 검증)
+        // ---------------------------------------------------------------------
+        const COLS = [
+            { key: 'id', label: 'ID', num: true },
+            { key: 'name', label: '이름' },
+            { key: 'dept', label: '부서' },
+            { key: 'role', label: '직무' },
+            { key: 'status', label: '상태' },
+            { key: 'salary', label: '연봉', num: true },
+            { key: 'score', label: '성과', num: true }
+        ];
+
+        function formatRowData(r) {
+            return {
+                id: `#${r.id}`,
+                name: r.name,
+                dept: r.dept,
+                role: r.role,
+                statusText: STATUS_LABEL[r.status],
+                salary: fmtSalary(r.salary),
+                scoreText: String(r.score)
+            };
+        }
+
+        function mountGridView() {
+            const masterCheck = h({
+                tag: 'input',
+                type: 'checkbox',
+                'aria-label': '현재 페이지 전체 선택',
+                onChange: () => {
+                    const checked = masterCheck.checked;
+                    cachedView.pageRows.forEach((r) => {
+                        if (checked) state.selected.add(r.id);
+                        else state.selected.delete(r.id);
+                    });
+                    emit({ name: 'grid:select' });
+                }
+            });
+
+            const headerRow = h({
+                tag: 'tr',
+                delegate: {
+                    'click th[data-sort]': (_e, th) => {
+                        const field = th.getAttribute('data-sort');
+                        if (state.sortField === field) {
+                            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+                        } else {
+                            state.sortField = field;
+                            state.sortDir = 'asc';
+                        }
+                        emit({ name: 'grid:filter', payload: { sort: `${state.sortField}:${state.sortDir}` } });
+                    }
+                },
+                children: [
+                    h({ tag: 'th', children: masterCheck }),
+                    ...COLS.map((c) => h({
+                        tag: 'th',
+                        class: ['sortable', c.num && 'num'],
+                        'data-sort': c.key,
+                        text: c.label
+                    })),
+                    h({ tag: 'th', text: '스킬' }),
+                    h({ tag: 'th', text: '관리' })
+                ]
+            });
+
+            const tbody = h({
+                tag: 'tbody',
+                delegate: {
+                    'change input[data-sel]': (_e, chk) => {
+                        const id = Number(chk.getAttribute('data-sel'));
+                        if (chk.checked) state.selected.add(id);
+                        else state.selected.delete(id);
+                        emit({ name: 'grid:select' });
+                    },
+                    'click [data-act]': (_e, btn) => {
+                        const act = btn.getAttribute('data-act');
+                        const id = Number(btn.closest('tr').getAttribute('data-id'));
+                        handleRowAction(act, id);
+                    }
+                }
+            });
+
+            const tableWrap = h({
+                tag: 'div',
+                class: 'table-wrap',
+                children: h({
+                    tag: 'table',
+                    children: [h({ tag: 'thead', children: headerRow }), tbody]
+                })
+            });
+
+            render({ target: viewHost, children: tableWrap });
+
+            function syncGrid() {
+                const t0 = performance.now();
+                const { pageRows } = cachedView;
+
+                // 정렬 표시 갱신
+                headerRow.querySelectorAll('th[data-sort]').forEach((th) => {
+                    const key = th.getAttribute('data-sort');
+                    const col = COLS.find((c) => c.key === key);
+                    const isSorted = state.sortField === key;
+                    render({
+                        target: th,
+                        classToggle: { sorted: isSorted },
+                        text: col.label + (isSorted ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '')
+                    });
+                });
+
+                // 마스터 체크박스 checked / indeterminate 동기화
+                const selInPage = pageRows.filter((r) => state.selected.has(r.id)).length;
+                render({
+                    target: masterCheck,
+                    checked: pageRows.length > 0 && selInPage === pageRows.length,
+                    indeterminate: selInPage > 0 && selInPage < pageRows.length
+                });
+
+                // 키 기반 행 렌더링 (정렬/수정/선택 시 기존 <tr> 재사용)
+                render({
+                    target: tbody,
+                    items: pageRows,
+                    key: 'id',
+                    create: (r) => {
+                        const tr = h({
+                            tag: 'tr',
+                            'data-id': r.id,
+                            children: [
+                                h({ tag: 'td', children: h({ tag: 'input', type: 'checkbox', 'data-sel': r.id }) }),
+                                h({ tag: 'td', class: 'num', 'data-mw-bind': 'id' }),
+                                h({ tag: 'td', style: { fontWeight: 600 }, 'data-mw-bind': 'name' }),
+                                h({ tag: 'td', 'data-mw-bind': 'dept' }),
+                                h({ tag: 'td', 'data-mw-bind': 'role' }),
+                                h({
+                                    tag: 'td',
+                                    children: h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status', 'data-mw-bind': 'statusText', title: '클릭하여 상태 변경' })
+                                }),
+                                h({ tag: 'td', class: 'num', 'data-mw-bind': 'salary' }),
+                                h({
+                                    tag: 'td',
+                                    class: 'num',
+                                    children: h({
+                                        tag: 'span',
+                                        class: 'score-bar',
+                                        children: [
+                                            h({ tag: 'span', class: 'score-track', children: h({ tag: 'div', class: 'score-fill' }) }),
+                                            h({ tag: 'span', 'data-mw-bind': 'scoreText' })
+                                        ]
+                                    })
+                                }),
+                                h({ tag: 'td', class: 'skills-cell' }),
+                                h({
+                                    tag: 'td',
+                                    children: [
+                                        h({ tag: 'button', type: 'button', 'data-act': 'edit', text: '수정', style: { marginRight: '4px', padding: '4px 8px' } }),
+                                        h({ tag: 'button', type: 'button', class: 'danger', 'data-act': 'del', text: '삭제', style: { padding: '4px 8px' } })
+                                    ]
+                                })
+                            ]
+                        });
+                        patchGridRow(tr, r);
+                        return tr;
+                    },
+                    update: (tr, r) => patchGridRow(tr, r),
+                    empty: () => h({
+                        tag: 'tr',
+                        children: h({ tag: 'td', colspan: 10, class: 'empty', text: '조건에 맞는 인원이 없습니다.' })
+                    })
+                });
+
+                const ms = (performance.now() - t0).toFixed(2);
+                render({ target: perfPill, text: `grid render: ${ms} ms (${pageRows.length}행)` });
+            }
+
+            // tableWrap을 owner로 지정 -> 카드 뷰 전환 시 자동 구독 해제!
+            on({ name: 'grid:data', owner: tableWrap, handler: syncGrid });
+            on({ name: 'grid:filter', owner: tableWrap, handler: syncGrid });
+            on({ name: 'grid:select', owner: tableWrap, handler: syncGrid });
+            syncGrid();
+        }
+
+        function patchGridRow(tr, r) {
+            set({ target: tr, values: formatRowData(r) });
+            const isSel = state.selected.has(r.id);
+            render({ target: tr, classToggle: { selected: isSel } });
+            const chk = tr.querySelector('input[data-sel]');
+            if (chk) render({ target: chk, checked: isSel });
+            const badge = tr.querySelector('.status-badge');
+            if (badge) render({ target: badge, class: ['status-badge', 'status-' + r.status] });
+            const fill = tr.querySelector('.score-fill');
+            if (fill) render({ target: fill, style: { width: r.score + '%', background: DEPT_COLORS[r.dept] } });
+            const skillsCell = tr.querySelector('.skills-cell');
+            if (skillsCell) {
+                render({
+                    target: skillsCell,
+                    children: h({
+                        tag: 'span',
+                        class: 'skills',
+                        children: r.skills.map((s) => h({ tag: 'span', class: 'skill-tag', text: s }))
+                    })
+                });
+            }
+        }
+
+        function mountCardView() {
+            const grid = h({
+                tag: 'div',
+                class: 'cards-grid',
+                delegate: {
+                    'change input[data-sel]': (_e, chk) => {
+                        const id = Number(chk.getAttribute('data-sel'));
+                        if (chk.checked) state.selected.add(id);
+                        else state.selected.delete(id);
+                        emit({ name: 'grid:select' });
+                    },
+                    'click [data-act]': (_e, btn) => {
+                        const act = btn.getAttribute('data-act');
+                        const id = Number(btn.closest('.emp-card').getAttribute('data-id'));
+                        handleRowAction(act, id);
+                    }
+                }
+            });
+
+            render({ target: viewHost, children: grid });
+
+            function syncCards() {
+                const t0 = performance.now();
+                const { pageRows } = cachedView;
+                render({
+                    target: grid,
+                    items: pageRows,
+                    key: 'id',
+                    create: (r) => {
+                        const card = h({
+                            tag: 'div',
+                            class: 'emp-card',
+                            'data-id': r.id,
+                            children: [
+                                h({
+                                    tag: 'div',
+                                    class: 'emp-card-top',
+                                    children: [
+                                        h({
+                                            tag: 'label',
+                                            style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' },
+                                            children: [
+                                                h({ tag: 'input', type: 'checkbox', 'data-sel': r.id }),
+                                                h({
+                                                    tag: 'div',
+                                                    children: [
+                                                        h({ tag: 'div', class: 'emp-name', 'data-mw-bind': 'name' }),
+                                                        h({ tag: 'div', class: 'emp-sub', 'data-mw-bind': 'role' })
+                                                    ]
+                                                })
+                                            ]
+                                        }),
+                                        h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status', 'data-mw-bind': 'statusText' })
+                                    ]
+                                }),
+                                h({ tag: 'div', class: 'emp-sub', 'data-mw-bind': 'dept' }),
+                                h({ tag: 'div', class: 'skills-cell' }),
+                                h({
+                                    tag: 'div',
+                                    class: 'emp-metrics',
+                                    children: [
+                                        h({ tag: 'span', 'data-mw-bind': 'salary' }),
+                                        h({ tag: 'span', children: ['성과 ', h({ tag: 'strong', 'data-mw-bind': 'scoreText' }), '점'] }),
+                                        h({
+                                            tag: 'span',
+                                            children: [
+                                                h({ tag: 'button', type: 'button', 'data-act': 'edit', text: '수정', style: { padding: '3px 7px', marginRight: '4px' } }),
+                                                h({ tag: 'button', type: 'button', class: 'danger', 'data-act': 'del', text: '삭제', style: { padding: '3px 7px' } })
+                                            ]
+                                        })
+                                    ]
+                                })
+                            ]
+                        });
+                        patchGridRow(card, r);
+                        return card;
+                    },
+                    update: (card, r) => patchGridRow(card, r),
+                    empty: () => h({ tag: 'div', class: 'empty', text: '조건에 맞는 인원이 없습니다.' })
+                });
+
+                const ms = (performance.now() - t0).toFixed(2);
+                render({ target: perfPill, text: `cards render: ${ms} ms (${pageRows.length}카드)` });
+            }
+
+            on({ name: 'grid:data', owner: grid, handler: syncCards });
+            on({ name: 'grid:filter', owner: grid, handler: syncCards });
+            on({ name: 'grid:select', owner: grid, handler: syncCards });
+            syncCards();
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. 액션 핸들러 & 글로벌 이벤트 연결
+        // ---------------------------------------------------------------------
+        function syncFiltersFromForm() {
+            const v = get({ target: filterForm, coerce: true });
+            state.search = v.search || '';
+            state.dept = v.dept || 'ALL';
+            state.status = v.status || 'ALL';
+            state.minScore = v.minScore || 0;
+            state.pageSize = Number(v.pageSize) || 15;
+            state.page = 1;
+            render({ target: minScoreLabel, text: String(state.minScore) });
+            emit({ name: 'grid:filter', payload: { dept: state.dept, status: state.status, minScore: state.minScore } });
+        }
+
+        function goPage(next) {
+            if (next < 1 || next > cachedView.totalPages) return;
+            state.page = next;
+            emit({ name: 'grid:filter', payload: { page: state.page } });
+        }
+
+        function switchView(nextView) {
+            if (state.view === nextView) return;
+            state.view = nextView;
+            render({ target: gridViewBtn, classToggle: { active: nextView === 'grid' } });
+            render({ target: cardViewBtn, classToggle: { active: nextView === 'cards' } });
+            if (nextView === 'grid') mountGridView();
+            else mountCardView();
+            emit({ name: 'grid:view', payload: { view: nextView } });
+        }
+
+        function handleRowAction(act, id) {
+            const rec = records.find((r) => r.id === id);
+            if (!rec) return;
+            if (act === 'edit') {
+                openModal(rec);
+            } else if (act === 'del') {
+                records = records.filter((r) => r.id !== id);
+                state.selected.delete(id);
+                emit({ name: 'grid:data', payload: { action: 'delete', id } });
+            } else if (act === 'cycle-status') {
+                const nextStatus = STATUSES[(STATUSES.indexOf(rec.status) + 1) % STATUSES.length];
+                records = records.map((r) => r.id === id ? { ...r, status: nextStatus } : r);
+                emit({ name: 'grid:data', payload: { action: 'status', id, status: nextStatus } });
+            }
+        }
+
+        function bulkSetStatus(status) {
+            if (state.selected.size === 0) return;
+            records = records.map((r) => state.selected.has(r.id) ? { ...r, status } : r);
+            emit({ name: 'grid:data', payload: { action: 'bulk-status', count: state.selected.size } });
+        }
+
+        function bulkDelete() {
+            if (state.selected.size === 0) return;
+            const count = state.selected.size;
+            records = records.filter((r) => !state.selected.has(r.id));
+            state.selected.clear();
+            emit({ name: 'grid:data', payload: { action: 'bulk-delete', count } });
+        }
+
+        // 데이터/필터 변경 시 computeView + KPI + 차트 + 페이지네이션 갱신
+        function syncShell() {
+            const { filtered, pageRows, totalPages } = computeView();
+            const avgSalary = filtered.length
+                ? Math.round(filtered.reduce((s, r) => s + r.salary, 0) / filtered.length)
+                : 0;
+            const avgScore = filtered.length
+                ? (filtered.reduce((s, r) => s + r.score, 0) / filtered.length).toFixed(1)
+                : '0.0';
+
+            set({
+                target: kpiBar,
+                values: {
+                    count: `${filtered.length}명`,
+                    countSub: `전체 ${records.length}명 중`,
+                    avgSalary: fmtSalary(avgSalary),
+                    salarySub: state.dept === 'ALL' ? '전체 부서 기준' : `${state.dept} 기준`,
+                    avgScore: `${avgScore}점`,
+                    scoreSub: `최소 ${state.minScore}점 필터`,
+                    selectedInfo: `${state.selected.size} / ${records.length}`,
+                    pageInfo: `페이지 ${state.page} / ${totalPages}`
+                }
+            });
+
+            renderCharts(filtered);
+
+            const startIdx = filtered.length ? (state.page - 1) * state.pageSize + 1 : 0;
+            const endIdx = Math.min(filtered.length, state.page * state.pageSize);
+            render({ target: pagerInfo, text: `${filtered.length}건 중 ${startIdx}–${endIdx} 표시 (현재 페이지 ${pageRows.length}건)` });
+            render({ target: pageNumEl, text: `${state.page} / ${totalPages}` });
+            render({ target: prevBtn, disabled: state.page <= 1 });
+            render({ target: nextBtn, disabled: state.page >= totalPages });
+            syncBulkBar();
+        }
+
+        function syncBulkBar() {
+            const n = state.selected.size;
+            render({ target: bulkBar, classToggle: { hidden: n === 0 } });
+            render({ target: bulkCountEl, text: `${n}명 선택됨` });
+            set({ target: kpiBar, values: { selectedInfo: `${n} / ${records.length}` } });
+        }
+
+        // 이벤트 순서: syncShell을 먼저 등록해 cachedView가 항상 뷰보다 먼저 갱신되도록 보장
+        on({ name: 'grid:data', owner: kpiBar, handler: syncShell });
+        on({ name: 'grid:filter', owner: kpiBar, handler: syncShell });
+        on({ name: 'grid:select', owner: bulkBar, handler: syncBulkBar });
+
+        // 와일드카드 구독 (grid:*)
+        let eventHits = 0;
+        on({
+            name: 'grid:*',
+            owner: eventStrip,
+            handler: (payload, evName) => {
+                eventHits++;
+                const detail = payload ? ' ' + JSON.stringify(payload) : '';
+                render({ target: eventLastEl, text: evName + detail });
+                render({ target: eventCountEl, text: `events: ${eventHits}` });
+            }
+        });
+
+        // ---------------------------------------------------------------------
+        // 8. 앱 마운트
+        // ---------------------------------------------------------------------
+        render({
+            target: document.getElementById('app'),
+            children: [
+                h({
+                    tag: 'header',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'title-group',
+                            children: [
+                                h({ tag: 'h1', text: '500-Row 인력 그리드 & 실시간 SVG 대시보드' }),
+                                h({ tag: 'span', class: 'pill', text: 'mw.js Core Only · 4.8 KB' }),
+                                perfPill
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'head-actions',
+                            children: [
+                                gridViewBtn,
+                                cardViewBtn,
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    text: '+100명 생성',
+                                    onClick: () => {
+                                        records = [...seedRecords(100), ...records];
+                                        emit({ name: 'grid:data', payload: { action: 'seed', added: 100 } });
+                                    }
+                                }),
+                                h({
+                                    tag: 'button',
+                                    type: 'button',
+                                    class: 'primary',
+                                    text: '+ 인원 추가',
+                                    onClick: () => openModal(null)
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                kpiBar,
+                h({
+                    tag: 'section',
+                    class: 'charts',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'card',
+                            children: [
+                                h({
+                                    tag: 'div',
+                                    class: 'card-head',
+                                    children: [
+                                        h({ tag: 'h2', text: '부서별 인원 & 평균 점수 (SVG Bar)' }),
+                                        h({ tag: 'span', class: 'hint', text: '막대 클릭 시 부서 필터 토글' })
+                                    ]
+                                }),
+                                barChartHost
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'card',
+                            children: [
+                                h({
+                                    tag: 'div',
+                                    class: 'card-head',
+                                    children: [
+                                        h({ tag: 'h2', text: '상태 분포 (SVG Donut)' }),
+                                        h({ tag: 'span', class: 'hint', text: '행의 상태 배지 클릭 시 즉시 전환' })
+                                    ]
+                                }),
+                                donutChartHost
+                            ]
+                        })
+                    ]
+                }),
+                h({
+                    tag: 'section',
+                    class: 'card',
+                    children: [filterForm, bulkBar, viewHost, pagerBar]
+                }),
+                eventStrip,
+                modalBackdrop
+            ]
+        });
+
+        computeView();
+        syncShell();
+        mountGridView();
+    </script>
+</body>
+</html>
