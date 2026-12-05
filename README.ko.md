@@ -8,7 +8,7 @@
 
 빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~10.3 KB min+gzip` / `9.2 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
-**[Todo 라이브 데모](https://pariad84.github.io/micro-web/examples/todo.html)** · **[웹그리드 라이브 데모](https://pariad84.github.io/micro-web/examples/grid.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
+**[MicroDesk 워크스페이스 데모](https://pariad84.github.io/micro-web/examples/workspace/index.html)** · **[웹그리드 데모](https://pariad84.github.io/micro-web/examples/grid.html)** · **[Todo 데모](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
@@ -80,7 +80,7 @@ import mw, { h, component, state, data, event, createInstance } from 'micro-web'
 const app = createInstance();
 ```
 
-**[Todo 라이브 데모](https://pariad84.github.io/micro-web/examples/todo.html)**와 **[웹그리드 라이브 데모](https://pariad84.github.io/micro-web/examples/grid.html)**를 브라우저에서 바로 체험해 보세요.
+**[MicroDesk 워크스페이스 데모](https://pariad84.github.io/micro-web/examples/workspace/index.html)**(6개 페이지 SaaS 어드민: 순수 SVG 차트·데이터그리드·칸반·고객 CRM·감사 로그·`Ctrl+K` 커맨드 팔레트·다크 모드·한/영 전환), **[웹그리드 데모](https://pariad84.github.io/micro-web/examples/grid.html)**, **[Todo 데모](https://pariad84.github.io/micro-web/examples/todo.html)**를 브라우저에서 바로 체험해 보세요.
 
 ---
 

@@ -12,6 +12,7 @@ All notable changes to `micro-web` are documented in this file.
 - **Direct component references**: Pass a component factory function or `{ name?, create, update }` object directly to `mw.component.create()` and `mw.component.render()` without global string registration.
 - **Multi-checkbox groups in `mw.data.bind`**: Multiple checkboxes sharing the same `name` automatically bind as an array of checked values (`string[]`) while single checkboxes stay boolean.
 - **Tag-specific TypeScript types**: Added `HTMLElementTagNameMap` and `SVGElementTagNameMap` overloads for `h()` and `create()` in `mw.d.ts`.
+- **MicroDesk Workspace flagship demo (`examples/workspace/`)**: Full 6-page zero-dependency SaaS admin showcase (Dashboard with pure-SVG charts, Products Grid, Sprint Kanban with drag & drop, Customers CRM, Live Audit Log, Settings, `Ctrl+K` Command Palette, Notifications, Dark Mode, and KO/EN i18n).
 
 ### Fixed
 - **Shorthand event partial patching**: Patching a shorthand `on*` listener (e.g. `patch(el, { onClick: fn })` or `{ onClick: null }`) now updates or removes only that event type instead of clearing unrelated listeners; explicit `opt.event` retains full-replacement semantics.

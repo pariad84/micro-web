@@ -8,7 +8,7 @@
 
 A **zero-dependency micro UI & CRUD library** (~10.3 KB min+gzip / 9.2 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
-**[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** · **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
+**[Live MicroDesk Workspace](https://pariad84.github.io/micro-web/examples/workspace/index.html)** · **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)** · **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
@@ -82,7 +82,7 @@ import mw, { h, component, state, data, event, createInstance } from 'micro-web'
 const app = createInstance();
 ```
 
-Try the **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** or **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)** right in your browser.
+Try the **[Live MicroDesk Workspace](https://pariad84.github.io/micro-web/examples/workspace/index.html)** (6-page SaaS admin with SVG charts, data grid, Kanban, CRM, audit log, `Ctrl+K` command palette, dark mode & i18n), **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)**, or **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** right in your browser.
 
 ---
 
