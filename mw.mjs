@@ -4,6 +4,7 @@ export const element = mw.element;
 export const h = mw.element.h;
 export const event = mw.event;
 export const component = mw.component;
+export const state = mw.state;
 export const data = mw.data;
 export const createInstance = mw.createInstance;
 export const version = mw.version;

@@ -16,6 +16,14 @@ class MockNode {
         return this.childNodes[0] || null;
     }
 
+    get nextSibling() {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+            ? this.parentNode.childNodes[idx + 1]
+            : null;
+    }
+
     get isConnected() {
         let cur = this;
         while (cur) {
@@ -61,6 +69,16 @@ class MockNode {
         return child;
     }
 
+    insertBefore(newChild, refChild) {
+        if (!refChild) return this.appendChild(newChild);
+        if (newChild.parentNode) newChild.parentNode.removeChild(newChild);
+        const idx = this.childNodes.indexOf(refChild);
+        if (idx === -1) throw new Error('Reference child not found');
+        newChild.parentNode = this;
+        this.childNodes.splice(idx, 0, newChild);
+        return newChild;
+    }
+
     replaceChild(newChild, oldChild) {
         const idx = this.childNodes.indexOf(oldChild);
         if (idx === -1) throw new Error('Old child not found');
@@ -95,9 +113,17 @@ function matchesSingleSelector(el, sel) {
     if (s === '[data-mw-component]') return el.hasAttribute('data-mw-component');
     if (s === '[data-mw-managed]') return el.hasAttribute('data-mw-managed');
     if (s === '[data-mw-bind]') return el.hasAttribute('data-mw-bind');
+    const attrOnly = /^\[([a-z0-9-]+)\]$/i.exec(s);
+    if (attrOnly) return el.hasAttribute(attrOnly[1]);
     const tagAttr = /^([a-z]+)\[([a-z0-9-]+)\]$/i.exec(s);
     if (tagAttr) {
         return el.tagName === tagAttr[1].toUpperCase() && el.hasAttribute(tagAttr[2]);
+    }
+    const tagClass = /^([a-z]*)\.([a-z0-9_-]+)$/i.exec(s);
+    if (tagClass) {
+        const tagOk = !tagClass[1] || el.tagName === tagClass[1].toUpperCase();
+        const cls = (el.getAttribute('class') || '').split(/\s+/);
+        return tagOk && cls.includes(tagClass[2]);
     }
     return false;
 }
@@ -241,21 +267,22 @@ globalThis.document = {
 };
 globalThis.localStorage = new MockStorage();
 
-const { default: mw, element, h, event, component, data, createInstance, version } = await import('./mw.mjs');
+const { default: mw, element, h, event, component, state, data, createInstance, version } = await import('./mw.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v0.3.1 — Module & Exports', () => {
-    it('exports version 0.3.1 and all core modules via ESM without polluting globalThis', () => {
-        assert.equal(version, '0.3.1');
-        assert.equal(mw.version, '0.3.1');
+describe('mw.js v0.4.0 — Module & Exports', () => {
+    it('exports version 0.4.0 and all core modules via ESM without polluting globalThis', () => {
+        assert.equal(version, '0.4.0');
+        assert.equal(mw.version, '0.4.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(element, mw.element);
         assert.equal(h, mw.element.h);
         assert.equal(event, mw.event);
         assert.equal(component, mw.component);
+        assert.equal(state, mw.state);
         assert.equal(data, mw.data);
         assert.equal(createInstance, mw.createInstance);
     });
@@ -1313,5 +1340,308 @@ describe('mw.data — Queries, adapters, interceptors, corrupt backup, and memor
             globalThis.localStorage = origStorage;
             console.warn = origWarn;
         }
+    });
+});
+
+describe('mw.state — Explicit reactive state with DOM owner auto-cleanup', () => {
+    beforeEach(() => {
+        component.clear(document.body);
+    });
+
+    it('supports get/set/update/notify/reset with Object.is deduplication and owner cleanup', () => {
+        const count = state(0);
+        const log = [];
+
+        const host = h('div');
+        component.mount(host, document.body);
+
+        const off = count.subscribe((next, prev) => log.push(`${prev}->${next}`), host);
+        assert.equal(count.get(), 0);
+
+        count.set(0); // same value: no notification
+        assert.deepEqual(log, []);
+
+        count.set(1);
+        count.update((n) => n + 4);
+        count.notify();
+        count.reset();
+        assert.deepEqual(log, ['0->1', '1->5', '5->5', '5->0']);
+
+        // Destroying host automatically unsubscribes
+        component.destroy(host);
+        count.set(99);
+        assert.deepEqual(log, ['0->1', '1->5', '5->5', '5->0']);
+        off();
+    });
+
+    it('bind() runs immediately by default, supports immediate: false, and cleans up on destroy', () => {
+        const label = state('idle');
+        const badge = h('span');
+        const lazyBadge = h('span');
+        component.mount(badge, document.body);
+        component.mount(lazyBadge, document.body);
+
+        label.bind(badge, (val, el) => element.patch(el, { text: `state:${val}` }));
+        label.bind(lazyBadge, (val, el) => element.patch(el, { text: `lazy:${val}` }), { immediate: false });
+
+        assert.equal(badge.textContent, 'state:idle');
+        assert.equal(lazyBadge.textContent, '');
+
+        label.set('loading');
+        assert.equal(badge.textContent, 'state:loading');
+        assert.equal(lazyBadge.textContent, 'lazy:loading');
+
+        component.destroy(badge);
+        label.set('done');
+        assert.equal(badge.textContent, 'state:loading');
+        assert.equal(lazyBadge.textContent, 'lazy:done');
+    });
+});
+
+describe('mw.element delegate & table shorthands', () => {
+    it('handles delegated events with closest(), ignores outside ancestors, and cleans up on destroy', () => {
+        const hits = [];
+        const outerBtn = h('button', { className: 'del' }, 'Outside');
+        const delBtn = h('button', { className: 'del' }, 'Delete');
+        const innerSpan = h('span', 'Nested');
+        delBtn.appendChild(innerSpan);
+
+        const tbody = h('tbody', {
+            delegate: {
+                'click button.del': (_e, matched) => hits.push(matched),
+                'dblclick td.editable': undefined
+            }
+        }, h('tr', h('td', { colspan: 2, rowspan: 1 }, delBtn)));
+
+        const check = h('input', { type: 'checkbox', indeterminate: true });
+        assert.equal(check.indeterminate, true);
+        assert.equal(tbody.childNodes[0].childNodes[0].getAttribute('colspan'), '2');
+        assert.equal(tbody.childNodes[0].childNodes[0].getAttribute('rowspan'), '1');
+
+        // Event from nested child inside button.del matches delBtn
+        tbody.dispatchEvent({ type: 'click', target: innerSpan });
+        assert.equal(hits.length, 1);
+        assert.equal(hits[0], delBtn);
+
+        // Event from an element outside tbody must NOT fire
+        tbody.dispatchEvent({ type: 'click', target: outerBtn });
+        assert.equal(hits.length, 1);
+
+        // Destroy removes delegated listener
+        component.destroy(tbody);
+        tbody.dispatchEvent({ type: 'click', target: delBtn });
+        assert.equal(hits.length, 1);
+
+        // Falsy delegate map does not mark node as managed
+        const plain = h('div', { delegate: { 'click .x': false } });
+        assert.equal(plain.hasAttribute('data-mw-managed'), false);
+    });
+});
+
+describe('mw.component — Keyed render() reconciliation & { create, update } definitions', () => {
+    beforeEach(() => {
+        component.clear(document.body);
+        component.reset();
+    });
+
+    it('reuses existing DOM nodes with minimal moves, calls update hook, and triggers mount/destroy accurately', () => {
+        const logs = [];
+        component.define('keyed-row', {
+            create: ({ item }) => {
+                const li = h('li', { attrs: { 'data-id': item.id } }, item.label);
+                component.onMount(li, () => logs.push(`mount:${item.id}`));
+                component.onDestroy(li, () => logs.push(`destroy:${item.id}`));
+                return li;
+            },
+            update: (el, { item }) => {
+                element.patch(el, { text: item.label });
+                logs.push(`update:${item.id}`);
+            }
+        });
+
+        const ul = h('ul');
+        component.mount(ul, document.body);
+
+        // Empty state first
+        component.render(ul, [], 'keyed-row', { key: 'id', empty: () => h('li', 'empty') });
+        assert.equal(ul.childNodes[0].textContent, 'empty');
+
+        // Initial keyed render replaces empty state
+        const firstNodes = component.render(ul, [
+            { id: 1, label: 'A' },
+            { id: 2, label: 'B' },
+            { id: 3, label: 'C' }
+        ], 'keyed-row', { key: 'id' });
+        assert.equal(firstNodes.length, 3);
+        assert.deepEqual(logs, ['mount:1', 'mount:2', 'mount:3']);
+
+        // Spy on insertBefore to ensure 0 moves when order is unchanged
+        let insertCalls = 0;
+        const origInsertBefore = ul.insertBefore.bind(ul);
+        ul.insertBefore = (n, ref) => { insertCalls++; return origInsertBefore(n, ref); };
+
+        logs.length = 0;
+        const sameOrder = component.render(ul, [
+            { id: 1, label: 'A1' },
+            { id: 2, label: 'B1' },
+            { id: 3, label: 'C1' }
+        ], 'keyed-row', { key: (r) => r.id });
+
+        assert.equal(insertCalls, 0, 'Expected 0 DOM moves when key order is unchanged');
+        assert.equal(sameOrder[0], firstNodes[0]);
+        assert.equal(sameOrder[1], firstNodes[1]);
+        assert.equal(sameOrder[2], firstNodes[2]);
+        assert.equal(sameOrder[1].textContent, 'B1');
+        assert.deepEqual(logs, ['update:1', 'update:2', 'update:3']);
+
+        // Reorder + remove id:2 + add id:4
+        logs.length = 0;
+        const nextNodes = component.render(ul, [
+            { id: 3, label: 'C2' },
+            { id: 4, label: 'D2' },
+            { id: 1, label: 'A2' }
+        ], 'keyed-row', { key: 'id' });
+
+        assert.equal(nextNodes[0], firstNodes[2]);
+        assert.equal(nextNodes[2], firstNodes[0]);
+        assert.deepEqual(ul.childNodes.map((n) => n.textContent), ['C2', 'D2', 'A2']);
+        assert.deepEqual(logs, ['update:3', 'update:1', 'destroy:2', 'mount:4']);
+    });
+});
+
+describe('mw.data — Batch CRUD (insertMany/updateMany/deleteMany), paginate(), and bind coerce', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        event.reset();
+        data.use(null);
+        data.use('custom-batch', null);
+        data.clearInterceptors();
+        data.configure({ storagePrefix: 'mw:' });
+    });
+
+    it('performs insertMany/updateMany/deleteMany in single storage ops with single event emission', async () => {
+        const events = [];
+        event.on({ name: 'data:bulk', handler: (p) => events.push(p) });
+
+        let writes = 0;
+        const origSet = localStorage.setItem.bind(localStorage);
+        localStorage.setItem = (k, v) => { writes++; return origSet(k, v); };
+
+        try {
+            const inserted = await data.insertMany({
+                key: 'bulk',
+                data: [{ n: 'A', v: 1 }, { n: 'B', v: 2 }, { n: 'C', v: 3 }]
+            });
+            assert.equal(inserted.length, 3);
+            assert.equal(writes, 1, 'Expected single storage write for insertMany');
+            assert.equal(events.length, 1);
+            assert.equal(events[0].action, 'insertMany');
+
+            // updateMany with safeMerge + prototype pollution protection
+            const evil = JSON.parse('{"__proto__":{"bad":1},"v":20}');
+            const updated = await data.updateMany({
+                key: 'bulk',
+                items: [
+                    { id: inserted[0].id, data: { v: 10 } },
+                    { id: inserted[1].id, data: evil },
+                    { id: 999, data: { v: 99 } }
+                ]
+            });
+            assert.equal(updated.length, 2);
+            assert.equal(writes, 2);
+            assert.equal(({}).bad, undefined);
+            assert.equal(updated[0].data.n, 'A');
+            assert.equal(updated[0].data.v, 10);
+            assert.equal(updated[1].data.v, 20);
+
+            // deleteMany removes matching IDs in one write
+            const deleted = await data.deleteMany({ key: 'bulk', ids: [inserted[0].id, inserted[2].id, 999] });
+            assert.equal(deleted.length, 2);
+            assert.equal(writes, 3);
+            assert.equal(events.length, 3);
+            assert.equal((await data.count({ key: 'bulk' })), 1);
+
+            // Empty / non-matching batch emits NO event and performs NO write
+            const noDel = await data.deleteMany({ key: 'bulk', ids: [999] });
+            assert.deepEqual(noDel, []);
+            assert.equal(writes, 3);
+            assert.equal(events.length, 3);
+        } finally {
+            localStorage.setItem = origSet;
+        }
+    });
+
+    it('paginate() returns { rows, total, page, pageSize, totalPages } in one pass and clamps page', async () => {
+        await data.insertMany({
+            key: 'pages',
+            data: Array.from({ length: 12 }, (_, i) => ({
+                title: `Item ${i + 1}`,
+                active: i % 2 === 0,
+                score: i + 1
+            }))
+        });
+
+        const p1 = await data.paginate({
+            key: 'pages',
+            query: { where: { active: true }, sort: '-score', page: 1, pageSize: 4 }
+        });
+        assert.equal(p1.total, 6);
+        assert.equal(p1.page, 1);
+        assert.equal(p1.pageSize, 4);
+        assert.equal(p1.totalPages, 2);
+        assert.deepEqual(p1.rows.map((r) => r.data.score), [11, 9, 7, 5]);
+
+        // Out-of-bounds page clamps to totalPages
+        const clamped = await data.paginate({
+            key: 'pages',
+            query: { where: { active: true }, sort: '-score', page: 99, pageSize: 4 }
+        });
+        assert.equal(clamped.page, 2);
+        assert.deepEqual(clamped.rows.map((r) => r.data.score), [3, 1]);
+    });
+
+    it('falls back cleanly for custom adapters omitting batch/paginate methods', async () => {
+        const mem = [];
+        let seq = 0;
+        data.use('custom-batch', {
+            select: () => mem.slice(),
+            insert: ({ data: d }) => { const row = { id: ++seq, data: d }; mem.push(row); return row; },
+            delete: ({ id }) => {
+                const idx = mem.findIndex((r) => r.id === id);
+                if (idx === -1) return null;
+                return mem.splice(idx, 1)[0];
+            }
+        });
+
+        const added = await data.insertMany({ key: 'custom-batch', data: [{ v: 1 }, { v: 2 }, { v: 3 }] });
+        assert.equal(added.length, 3);
+
+        const page = await data.paginate({ key: 'custom-batch', query: { page: 1, pageSize: 2, sort: '-v' } });
+        assert.equal(page.total, 3);
+        assert.equal(page.totalPages, 2);
+        assert.deepEqual(page.rows.map((r) => r.data.v), [3, 2]);
+
+        const removed = await data.deleteMany({ key: 'custom-batch', ids: [1, 3] });
+        assert.equal(removed.length, 2);
+        assert.equal(mem.length, 1);
+    });
+
+    it('data.bind.get(form, { coerce: true }) converts number and range inputs to numbers', () => {
+        const form = h('form',
+            h('input', { type: 'text', name: 'title', value: 'Widget' }),
+            h('input', { type: 'number', name: 'price', value: '42.5' }),
+            h('input', { type: 'number', name: 'emptyNum', value: '' }),
+            h('input', { type: 'range', name: 'rating', value: '8' })
+        );
+
+        const raw = data.bind.get(form);
+        assert.equal(raw.price, '42.5');
+        assert.equal(raw.rating, '8');
+
+        const coerced = data.bind.get(form, { coerce: true });
+        assert.equal(coerced.title, 'Widget');
+        assert.equal(coerced.price, 42.5);
+        assert.equal(coerced.emptyNum, null);
+        assert.equal(coerced.rating, 8);
     });
 });

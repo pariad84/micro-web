@@ -2,6 +2,18 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [0.4.0] - 2026-12-05
+
+### Added
+- **`mw.state(initialValue)`**: Explicit, zero-magic reactive state container (`get`, `set`, `update`, `notify`, `reset`, `subscribe(fn, owner?)`, `bind(el, fn, opt?)`) with automatic DOM owner cleanup on `destroy`/`clear`.
+- **Keyed `mw.component.render()` & `{ create, update }` definitions**: Pass `key` (field name or function) and optional `update` hook to reuse existing DOM nodes with minimal `insertBefore` moves — preserving `<input>` focus, scroll position, and local DOM state across re-renders.
+- **Event delegation (`delegate`) & table shorthands**: Attach delegated listeners via `delegate: { 'click button[data-del]': (e, target) => ... }` with automatic cleanup on `destroy`/`patch`, plus `colspan`, `rowspan`, and `indeterminate` shorthands.
+- **Batch CRUD & single-pass pagination**: Added `mw.data.insertMany`, `mw.data.updateMany`, `mw.data.deleteMany` (single storage read/write + single event), and `mw.data.paginate` returning `{ rows, total, page, pageSize, totalPages }` in one pass, all with automatic fallback for custom adapters.
+- **Numeric form coercion**: `mw.data.bind.get(form, { coerce: true })` converts `<input type="number">` and `<input type="range">` values to numbers (or `null` when empty).
+
+### Fixed
+- Ignored falsy shorthand events (`onClick: undefined/null/false`) so unmanaged elements are not stamped with `data-mw-managed` and `patch()` does not clear existing listeners unexpectedly.
+
 ## [0.3.1] - 2026-12-05
 
 ### Fixed

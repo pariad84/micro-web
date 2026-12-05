@@ -5,6 +5,15 @@ export type EventHandlerSpec =
         options?: boolean | AddEventListenerOptions;
     };
 
+export type DelegateListener = (event: Event, matchedTarget: Element) => void;
+
+export type DelegateHandlerSpec =
+    | DelegateListener
+    | {
+        handler: DelegateListener;
+        options?: boolean | AddEventListenerOptions;
+    };
+
 export type ElementChild =
     | Node
     | ElementOptions
@@ -33,6 +42,7 @@ export interface ElementOptions {
     text?: string | number | boolean | null;
     value?: string | number | null;
     event?: Record<string, EventHandlerSpec>;
+    delegate?: Record<string, DelegateHandlerSpec | null | undefined | false>;
     children?: ElementChild[];
     ref?: (el: HTMLElement | SVGElement) => void;
     parent?: Node | null;
@@ -60,10 +70,13 @@ export interface ElementOptions {
     step?: string | number | null;
     rows?: string | number | null;
     cols?: string | number | null;
+    colspan?: string | number | null;
+    rowspan?: string | number | null;
     autocomplete?: string | null;
     checked?: boolean;
     selected?: boolean;
     multiple?: boolean;
+    indeterminate?: boolean;
     // Shorthand event handlers (e.g. onClick, onInput, onChange, onSubmit)
     [key: `on${Capitalize<string>}`]: EventHandlerSpec | undefined;
 }
@@ -84,6 +97,8 @@ export interface QueryOptions<T = unknown> {
     sort?: string | { field: string; dir?: 'asc' | 'desc' };
     offset?: number;
     limit?: number;
+    page?: number;
+    pageSize?: number;
 }
 
 export interface DataRow<T = unknown> {
@@ -91,10 +106,26 @@ export interface DataRow<T = unknown> {
     data: T;
 }
 
+export interface PaginateResult<T = unknown> {
+    rows: Array<DataRow<T>>;
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+}
+
+export interface BatchUpdateItem<T = unknown> {
+    id: string | number;
+    data: T;
+    replace?: boolean;
+}
+
 export interface DataOptions<T = unknown> {
     key: string;
     id?: string | number;
+    ids?: Array<string | number>;
     data?: T;
+    items?: Array<BatchUpdateItem<T> | T>;
     replace?: boolean;
     silent?: boolean;
     query?: QueryOptions<T>;
@@ -107,14 +138,18 @@ export interface DataConfig {
 export interface DataAdapter {
     select?: (opt: DataOptions) => Promise<unknown> | unknown;
     count?: (opt: DataOptions) => Promise<number> | number;
+    paginate?: (opt: DataOptions) => Promise<PaginateResult> | PaginateResult;
     insert?: (opt: DataOptions) => Promise<unknown> | unknown;
+    insertMany?: (opt: DataOptions) => Promise<unknown[]> | unknown[];
     update?: (opt: DataOptions) => Promise<unknown> | unknown;
+    updateMany?: (opt: DataOptions) => Promise<unknown[]> | unknown[];
     delete?: (opt: DataOptions) => Promise<unknown> | unknown;
+    deleteMany?: (opt: DataOptions) => Promise<unknown[]> | unknown[];
     clear?: (opt: DataOptions) => Promise<unknown> | unknown;
 }
 
 export interface DataActionContext<T = unknown> {
-    action: 'select' | 'count' | 'insert' | 'update' | 'delete' | 'clear';
+    action: 'select' | 'count' | 'paginate' | 'insert' | 'insertMany' | 'update' | 'updateMany' | 'delete' | 'deleteMany' | 'clear';
     key: string;
     opt: DataOptions<T>;
 }
@@ -133,6 +168,25 @@ export interface DataBinder<T = Record<string, unknown>> {
 export type ComponentFactory<P extends Record<string, unknown> = Record<string, unknown>> = (
     opt: P & { name: string; parent: null }
 ) => HTMLElement | SVGElement;
+
+export interface ComponentDefinition<P extends Record<string, unknown> = Record<string, unknown>> {
+    create: ComponentFactory<P>;
+    update?: (el: HTMLElement | SVGElement, opt: P & { name: string; parent: null }) => void;
+}
+
+export interface StateBox<T> {
+    get(): T;
+    set(nextValue: T): T;
+    update(updater: (current: T) => T): T;
+    notify(): void;
+    reset(): T;
+    subscribe(fn: (value: T, prevValue: T) => void, owner?: Node): () => void;
+    bind<E extends Node>(
+        el: E,
+        fn: (value: T, el: E, prevValue: T | undefined) => void,
+        opt?: { immediate?: boolean }
+    ): () => void;
+}
 
 export interface MwElementModule {
     create(opt?: ElementOptions): HTMLElement | SVGElement;
@@ -153,7 +207,7 @@ export interface MwEventModule {
 export interface MwComponentModule {
     define<P extends Record<string, unknown> = Record<string, unknown>>(
         name: string,
-        factory: ComponentFactory<P>
+        factoryOrDef: ComponentFactory<P> | ComponentDefinition<P>
     ): void;
     get(name: string): ComponentFactory | undefined;
     undefine(name: string): void;
@@ -170,13 +224,21 @@ export interface MwComponentModule {
         parent: Node,
         items: Item[],
         name: string,
-        extra?: { empty?: ElementChild | (() => ElementChild); [key: string]: unknown }
+        extra?: {
+            empty?: ElementChild | (() => ElementChild);
+            key?: string | ((item: Item, index: number) => string | number);
+            update?: (el: HTMLElement | SVGElement, opt: { name: string; item: Item; index: number; parent: null; [key: string]: unknown }) => void;
+            [key: string]: unknown;
+        }
     ): Array<HTMLElement | SVGElement>;
 }
 
 export interface MwDataBindModule {
     use(binder: DataBinder | null): void;
-    get<T = Record<string, unknown>>(root: HTMLElement, opt?: { binder?: DataBinder<T>; [key: string]: unknown }): T;
+    get<T = Record<string, unknown>>(
+        root: HTMLElement,
+        opt?: { binder?: DataBinder<T>; coerce?: boolean; [key: string]: unknown }
+    ): T;
     set<T = Record<string, unknown>>(
         root: HTMLElement,
         values: T,
@@ -195,9 +257,13 @@ export interface MwDataModule {
     bind: MwDataBindModule;
     select<T = unknown, R = unknown>(opt: DataOptions<R>): Promise<T>;
     count<R = unknown>(opt: DataOptions<R>): Promise<number>;
+    paginate<T = unknown>(opt: DataOptions<T>): Promise<PaginateResult<T>>;
     insert<T = unknown>(opt: DataOptions<T>): Promise<DataRow<T>>;
+    insertMany<T = unknown>(opt: { key: string; data: T[]; silent?: boolean }): Promise<Array<DataRow<T>>>;
     update<T = unknown>(opt: DataOptions<T>): Promise<DataRow<T> | null>;
+    updateMany<T = unknown>(opt: { key: string; items: Array<BatchUpdateItem<T>>; replace?: boolean; silent?: boolean }): Promise<Array<DataRow<T>>>;
     delete<T = unknown>(opt: DataOptions): Promise<DataRow<T> | null>;
+    deleteMany<T = unknown>(opt: { key: string; ids: Array<string | number>; silent?: boolean }): Promise<Array<DataRow<T>>>;
     clear(opt: DataOptions): Promise<boolean>;
 }
 
@@ -206,6 +272,7 @@ export interface MwLibrary {
     element: MwElementModule;
     event: MwEventModule;
     component: MwComponentModule;
+    state<T>(initialValue: T): StateBox<T>;
     data: MwDataModule;
     createInstance(): MwLibrary;
 }
@@ -215,6 +282,7 @@ export declare const element: MwElementModule;
 export declare const h: MwElementModule['h'];
 export declare const event: MwEventModule;
 export declare const component: MwComponentModule;
+export declare const state: <T>(initialValue: T) => StateBox<T>;
 export declare const data: MwDataModule;
 export declare const createInstance: () => MwLibrary;
 declare const mw: MwLibrary;

@@ -1,6 +1,6 @@
 /**
- * mw.js v0.3.1 (Micro Web) — Zero-dependency micro UI & CRUD interface library
- * Core modules: mw.element, mw.event, mw.component, mw.data (Built-in localStorage + Memory Fallback)
+ * mw.js v0.4.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
+ * Core modules: mw.element, mw.event, mw.component, mw.state, mw.data (Built-in localStorage + Memory Fallback)
  */
 
 /**
@@ -73,7 +73,7 @@
 (function(global) {
     'use strict';
 
-    const VERSION = '0.3.1';
+    const VERSION = '0.4.0';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     // Guard against duplicate browser <script> loads while avoiding global pollution in CJS/ESM
@@ -256,14 +256,15 @@
 
     const INLINE_EVENT_ATTR_RE = /^on[a-z]/i;
     const SHORTHAND_EVENT_RE = /^on([A-Z][A-Za-z0-9]*)$/;
+    const DELEGATE_KEY_RE = /^\s*([^\s]+)\s+(.+)$/;
     const SHORTHAND_ATTRS = Object.assign(Object.create(null), {
         id: 1, name: 1, type: 1, placeholder: 1, href: 1, src: 1, action: 1,
         formaction: 1, target: 1, rel: 1, title: 1, alt: 1, role: 1, for: 1,
         disabled: 1, required: 1, readonly: 1, hidden: 1,
-        min: 1, max: 1, step: 1, rows: 1, cols: 1, autocomplete: 1
+        min: 1, max: 1, step: 1, rows: 1, cols: 1, colspan: 1, rowspan: 1, autocomplete: 1
     });
     const SHORTHAND_PROPS = Object.assign(Object.create(null), {
-        checked: 1, selected: 1, multiple: 1
+        checked: 1, selected: 1, multiple: 1, indeterminate: 1
     });
 
     function isUnsafeUrl(value) {
@@ -368,6 +369,65 @@
             el.addEventListener(type, handler, options);
             meta.eventOffs.push(function() {
                 el.removeEventListener(type, handler, options);
+            });
+        }
+    }
+
+    function applyDelegates(el, delegateMap, isPatch) {
+        const valid = [];
+        for (const [key, spec] of Object.entries(delegateMap)) {
+            const parsed = DELEGATE_KEY_RE.exec(key);
+            if (!parsed) continue;
+            const handler = typeof spec === 'function' ? spec : spec && spec.handler;
+            const options = typeof spec === 'function' ? undefined : spec && spec.options;
+            if (typeof handler === 'function') {
+                valid.push([parsed[1], parsed[2].trim(), handler, options]);
+            }
+        }
+
+        if (valid.length === 0) {
+            if (isPatch) {
+                const existing = metaMap.get(el);
+                if (existing && existing.delegateOffs) {
+                    existing.delegateOffs.forEach(function(f) { f(); });
+                    existing.delegateOffs = [];
+                }
+            }
+            return;
+        }
+
+        const meta = ensureMeta(el);
+        if (!meta.delegateOffs) {
+            meta.delegateOffs = [];
+            meta.cleanups.push(function() {
+                meta.delegateOffs.forEach(function(f) { f(); });
+                meta.delegateOffs = [];
+            });
+        }
+        if (isPatch) {
+            meta.delegateOffs.forEach(function(f) { f(); });
+            meta.delegateOffs = [];
+        }
+        for (let i = 0; i < valid.length; i++) {
+            const type = valid[i][0];
+            const selector = valid[i][1];
+            const handler = valid[i][2];
+            const options = valid[i][3];
+            const listener = function(e) {
+                const origin = e && e.target;
+                const start = origin && typeof origin.closest === 'function'
+                    ? origin
+                    : (origin && origin.parentNode && typeof origin.parentNode.closest === 'function'
+                        ? origin.parentNode : null);
+                if (!start) return;
+                const matched = start.closest(selector);
+                if (matched && (matched === el || (typeof el.contains === 'function' && el.contains(matched)))) {
+                    handler.call(matched, e, matched);
+                }
+            };
+            el.addEventListener(type, listener, options);
+            meta.delegateOffs.push(function() {
+                el.removeEventListener(type, listener, options);
             });
         }
     }
@@ -506,6 +566,7 @@
                 : (opt.event || shortEvents);
             applyEvents(el, mergedEvents, isPatch);
         }
+        if (opt.delegate) applyDelegates(el, opt.delegate, isPatch);
         if (typeof opt.ref === 'function') opt.ref(el);
     }
 
@@ -784,21 +845,33 @@
     // =========================================================================
 
     const definitions = Object.create(null);
+    const updateHooks = Object.create(null);
 
     mw.component = {
         /**
-         * Register a component factory.
+         * Register a component factory (or `{ create, update }` definition).
          * @param {string} name
-         * @param {function(Object): (HTMLElement|SVGElement)} factory
+         * @param {(function(Object): (HTMLElement|SVGElement))|{ create: function(Object): (HTMLElement|SVGElement), update?: function(HTMLElement|SVGElement, Object): void }} factoryOrDef
          */
-        define: function(name, factory) {
+        define: function(name, factoryOrDef) {
             if (typeof name !== 'string' || name === '') {
                 throw new Error('mw.component.define needs a name');
             }
-            if (typeof factory !== 'function') {
-                throw new Error('mw.component.define needs a factory function');
+            if (typeof factoryOrDef === 'function') {
+                definitions[name] = factoryOrDef;
+                delete updateHooks[name];
+                return;
             }
-            definitions[name] = factory;
+            if (isPlainObject(factoryOrDef) && typeof factoryOrDef.create === 'function') {
+                definitions[name] = factoryOrDef.create;
+                if (typeof factoryOrDef.update === 'function') {
+                    updateHooks[name] = factoryOrDef.update;
+                } else {
+                    delete updateHooks[name];
+                }
+                return;
+            }
+            throw new Error('mw.component.define needs a factory function or { create, update } object');
         },
 
         /**
@@ -816,6 +889,7 @@
          */
         undefine: function(name) {
             delete definitions[name];
+            delete updateHooks[name];
         },
 
         /**
@@ -825,6 +899,7 @@
             const names = Object.keys(definitions);
             for (let i = 0; i < names.length; i++) {
                 delete definitions[names[i]];
+                delete updateHooks[names[i]];
             }
         },
 
@@ -974,10 +1049,18 @@
 
         render: function(parent, items, name, extra) {
             if (!parent) return [];
-            mw.component.clear(parent);
 
             const list = items || [];
+            const keySpec = extra && (typeof extra.key === 'function' || typeof extra.key === 'string')
+                ? extra.key
+                : null;
+
             if (list.length === 0) {
+                const parentMeta = metaMap.get(parent);
+                if (parentMeta && parentMeta.keyedNodes) {
+                    parentMeta.keyedNodes.clear();
+                }
+                mw.component.clear(parent);
                 if (extra && extra.empty !== undefined && extra.empty !== null && extra.empty !== false) {
                     const emptyContent = typeof extra.empty === 'function' ? extra.empty() : extra.empty;
                     const ns = parent.namespaceURI === SVG_NS ? getChildNamespace(parent, SVG_NS) : null;
@@ -995,10 +1078,100 @@
             }
 
             let itemExtra = extra;
-            if (extra && hasOwn.call(extra, 'empty')) {
+            if (extra && (hasOwn.call(extra, 'empty') || hasOwn.call(extra, 'key') || hasOwn.call(extra, 'update'))) {
                 itemExtra = Object.assign({}, extra);
                 delete itemExtra.empty;
+                delete itemExtra.key;
+                delete itemExtra.update;
             }
+
+            if (keySpec) {
+                const parentMeta = ensureMeta(parent);
+                const prevMap = parentMeta.keyedNodes;
+                const oldMap = new Map();
+                if (prevMap) {
+                    prevMap.forEach(function(node, k) {
+                        if (node && node.parentNode === parent && metaMap.has(node)) {
+                            oldMap.set(k, node);
+                        }
+                    });
+                }
+
+                const updateFn = (extra && typeof extra.update === 'function')
+                    ? extra.update
+                    : updateHooks[name];
+
+                const nextMap = new Map();
+                const keptSet = new Set();
+                const ordered = [];
+                const mountTargets = [];
+
+                for (let i = 0; i < list.length; i++) {
+                    const item = list[i];
+                    const rawKey = typeof keySpec === 'function'
+                        ? keySpec(item, i)
+                        : (item != null ? item[keySpec] : i);
+                    const k = String(rawKey);
+                    const opt = Object.assign({}, itemExtra, { name: name, item: item, index: i, parent: null });
+                    const existing = oldMap.get(k);
+
+                    if (existing && !nextMap.has(k)) {
+                        oldMap.delete(k);
+                        nextMap.set(k, existing);
+                        keptSet.add(existing);
+                        if (typeof updateFn === 'function') {
+                            try {
+                                updateFn(existing, opt);
+                            } catch (error) {
+                                console.error('[mw.component] error in update:', error);
+                            }
+                        }
+                        ordered.push(existing);
+                    } else {
+                        const el = mw.component.create(opt);
+                        nextMap.set(k, el);
+                        keptSet.add(el);
+                        collectMountTargets(el, mountTargets);
+                        ordered.push(el);
+                    }
+                }
+
+                // Remove any direct children of parent not in keptSet (removed items or previous empty state)
+                const existingChildren = parent.childNodes ? Array.prototype.slice.call(parent.childNodes) : [];
+                for (let i = existingChildren.length - 1; i >= 0; i--) {
+                    const child = existingChildren[i];
+                    if (!keptSet.has(child)) {
+                        cleanupSubtree(child);
+                        if (child.parentNode === parent) {
+                            parent.removeChild(child);
+                        }
+                    }
+                }
+
+                // Reorder/insert with minimal DOM moves so in-place inputs keep focus
+                let refNode = null;
+                for (let i = ordered.length - 1; i >= 0; i--) {
+                    const node = ordered[i];
+                    if (node.parentNode !== parent || node.nextSibling !== refNode) {
+                        parent.insertBefore(node, refNode);
+                    }
+                    refNode = node;
+                }
+
+                parentMeta.keyedNodes = nextMap;
+                if (parent.isConnected) {
+                    for (let i = 0; i < mountTargets.length; i++) {
+                        triggerMount(mountTargets[i]);
+                    }
+                }
+                return ordered;
+            }
+
+            const parentMeta = metaMap.get(parent);
+            if (parentMeta && parentMeta.keyedNodes) {
+                parentMeta.keyedNodes.clear();
+            }
+            mw.component.clear(parent);
 
             const frag = document.createDocumentFragment();
             const created = [];
@@ -1021,6 +1194,109 @@
             }
             return created;
         }
+    };
+
+    // =========================================================================
+    // 4. mw.state — Explicit reactive state box with DOM owner auto-cleanup
+    // =========================================================================
+
+    /**
+     * Create an explicit state container that notifies subscribers on change
+     * and supports automatic DOM owner cleanup via `subscribe(fn, owner)` or `bind(el, fn)`.
+     * @template T
+     * @param {T} initialValue
+     */
+    mw.state = function(initialValue) {
+        let value = initialValue;
+        const subscribers = [];
+
+        function emitState(nextVal, prevVal) {
+            const list = subscribers.slice();
+            for (let i = 0; i < list.length; i++) {
+                const entry = list[i];
+                if (!entry.active) continue;
+                try {
+                    entry.fn(nextVal, prevVal);
+                } catch (error) {
+                    console.error('[mw.state] error in subscriber:', error);
+                }
+            }
+        }
+
+        const box = {
+            get: function() {
+                return value;
+            },
+
+            set: function(nextValue) {
+                if (Object.is(value, nextValue)) return value;
+                const prev = value;
+                value = nextValue;
+                emitState(value, prev);
+                return value;
+            },
+
+            update: function(updater) {
+                if (typeof updater !== 'function') {
+                    throw new Error('mw.state.update needs an updater function');
+                }
+                return box.set(updater(value));
+            },
+
+            notify: function() {
+                emitState(value, value);
+            },
+
+            reset: function() {
+                return box.set(initialValue);
+            },
+
+            subscribe: function(fn, owner) {
+                if (typeof fn !== 'function') {
+                    throw new Error('mw.state.subscribe needs a callback function');
+                }
+                const entry = { fn: fn, active: true };
+                subscribers.push(entry);
+
+                let ownerMeta = isDomNode(owner) ? ensureMeta(owner) : null;
+                const off = function() {
+                    entry.active = false;
+                    const idx = subscribers.indexOf(entry);
+                    if (idx !== -1) subscribers.splice(idx, 1);
+                    if (ownerMeta) {
+                        const cIdx = ownerMeta.cleanups.indexOf(off);
+                        if (cIdx !== -1) ownerMeta.cleanups.splice(cIdx, 1);
+                        ownerMeta = null;
+                    }
+                };
+                if (ownerMeta) {
+                    ownerMeta.cleanups.push(off);
+                }
+                return off;
+            },
+
+            bind: function(el, fn, opt) {
+                if (!isDomNode(el)) {
+                    throw new Error('mw.state.bind needs a DOM Node');
+                }
+                if (typeof fn !== 'function') {
+                    throw new Error('mw.state.bind needs a render callback');
+                }
+                const immediate = !opt || opt.immediate !== false;
+                if (immediate) {
+                    try {
+                        fn(value, el, undefined);
+                    } catch (error) {
+                        console.error('[mw.state] error in bind:', error);
+                    }
+                }
+                return box.subscribe(function(nextVal, prevVal) {
+                    fn(nextVal, el, prevVal);
+                }, el);
+            }
+        };
+
+        return box;
     };
 
     // =========================================================================
@@ -1197,6 +1473,35 @@
         storageSet(key, JSON.stringify(store));
     }
 
+    function paginateRows(rows, query) {
+        const q = query || {};
+        const filtered = q.where ? applyQuery(rows, { where: q.where }) : rows;
+        const total = filtered.length;
+        const sorted = q.sort ? applyQuery(filtered, { sort: q.sort }) : filtered;
+
+        const pageSize = Math.max(1, Number(q.pageSize !== undefined ? q.pageSize : q.limit) || 20);
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        let page;
+        let start;
+        if (q.page !== undefined) {
+            page = Math.min(totalPages, Math.max(1, Math.floor(Number(q.page) || 1)));
+            start = (page - 1) * pageSize;
+        } else if (q.offset !== undefined) {
+            start = Math.max(0, Number(q.offset) || 0);
+            page = Math.min(totalPages, Math.floor(start / pageSize) + 1);
+        } else {
+            page = 1;
+            start = 0;
+        }
+        return {
+            rows: sorted.slice(start, start + pageSize),
+            total: total,
+            page: page,
+            pageSize: pageSize,
+            totalPages: totalPages
+        };
+    }
+
     const builtinAdapter = {
         select: function(opt = {}) {
             const rows = readLocal(opt.key).rows;
@@ -1214,6 +1519,11 @@
             return rows.length;
         },
 
+        paginate: function(opt = {}) {
+            const rows = readLocal(opt.key).rows;
+            return paginateRows(rows, opt.query);
+        },
+
         insert: function(opt = {}) {
             const store = readLocal(opt.key);
             const row = { id: store.seq + 1, data: opt.data };
@@ -1221,6 +1531,21 @@
             store.rows.push(row);
             writeLocal(opt.key, store);
             return row;
+        },
+
+        insertMany: function(opt = {}) {
+            const payloads = Array.isArray(opt.data) ? opt.data : (Array.isArray(opt.items) ? opt.items : []);
+            if (payloads.length === 0) return [];
+            const store = readLocal(opt.key);
+            const inserted = [];
+            for (let i = 0; i < payloads.length; i++) {
+                const row = { id: store.seq + 1, data: payloads[i] };
+                store.seq = row.id;
+                store.rows.push(row);
+                inserted.push(row);
+            }
+            writeLocal(opt.key, store);
+            return inserted;
         },
 
         update: function(opt = {}) {
@@ -1237,6 +1562,34 @@
             return row;
         },
 
+        updateMany: function(opt = {}) {
+            const specs = Array.isArray(opt.items) ? opt.items : (Array.isArray(opt.data) ? opt.data : []);
+            if (specs.length === 0) return [];
+            const store = readLocal(opt.key);
+            const byId = new Map();
+            for (let i = 0; i < store.rows.length; i++) {
+                byId.set(String(store.rows[i].id), store.rows[i]);
+            }
+            const updated = [];
+            for (let i = 0; i < specs.length; i++) {
+                const spec = specs[i];
+                if (!spec || !hasId(spec.id)) continue;
+                const row = byId.get(String(spec.id));
+                if (!row) continue;
+                const replace = spec.replace !== undefined ? spec.replace : opt.replace;
+                if (!replace && isPlainObject(row.data) && isPlainObject(spec.data)) {
+                    row.data = safeMerge(row.data, spec.data);
+                } else {
+                    row.data = spec.data;
+                }
+                updated.push(row);
+            }
+            if (updated.length > 0) {
+                writeLocal(opt.key, store);
+            }
+            return updated;
+        },
+
         delete: function(opt = {}) {
             const store = readLocal(opt.key);
             const row = store.rows.find(function(candidate) { return sameId(candidate.id, opt.id); });
@@ -1245,6 +1598,29 @@
             store.rows = store.rows.filter(function(candidate) { return candidate !== row; });
             writeLocal(opt.key, store);
             return row;
+        },
+
+        deleteMany: function(opt = {}) {
+            const rawIds = Array.isArray(opt.ids) ? opt.ids : [];
+            if (rawIds.length === 0) return [];
+            const idSet = new Set();
+            for (let i = 0; i < rawIds.length; i++) {
+                if (hasId(rawIds[i])) idSet.add(String(rawIds[i]));
+            }
+            if (idSet.size === 0) return [];
+            const store = readLocal(opt.key);
+            const deleted = [];
+            const remaining = [];
+            for (let i = 0; i < store.rows.length; i++) {
+                const row = store.rows[i];
+                if (idSet.has(String(row.id))) deleted.push(row);
+                else remaining.push(row);
+            }
+            if (deleted.length > 0) {
+                store.rows = remaining;
+                writeLocal(opt.key, store);
+            }
+            return deleted;
         },
 
         clear: function(opt = {}) {
@@ -1268,6 +1644,53 @@
                         : opt;
                     const rows = await adapter.select(selectOpt);
                     return Array.isArray(rows) ? rows.length : 0;
+                };
+            }
+            if (method === 'paginate' && typeof adapter.select === 'function') {
+                return async function(opt) {
+                    const selectOpt = opt && opt.query
+                        ? Object.assign({}, opt, { query: { where: opt.query.where, sort: opt.query.sort } })
+                        : opt;
+                    const rows = await adapter.select(selectOpt);
+                    return paginateRows(Array.isArray(rows) ? rows : [], opt && opt.query);
+                };
+            }
+            if (method === 'insertMany' && typeof adapter.insert === 'function') {
+                return async function(opt) {
+                    const payloads = Array.isArray(opt.data) ? opt.data : (Array.isArray(opt.items) ? opt.items : []);
+                    const inserted = [];
+                    for (let j = 0; j < payloads.length; j++) {
+                        inserted.push(await adapter.insert(Object.assign({}, opt, { data: payloads[j] })));
+                    }
+                    return inserted;
+                };
+            }
+            if (method === 'updateMany' && typeof adapter.update === 'function') {
+                return async function(opt) {
+                    const specs = Array.isArray(opt.items) ? opt.items : (Array.isArray(opt.data) ? opt.data : []);
+                    const updated = [];
+                    for (let j = 0; j < specs.length; j++) {
+                        const spec = specs[j];
+                        if (!spec || !hasId(spec.id)) continue;
+                        const row = await adapter.update(Object.assign({}, opt, {
+                            id: spec.id,
+                            data: spec.data,
+                            replace: spec.replace !== undefined ? spec.replace : opt.replace
+                        }));
+                        if (row !== null && row !== undefined) updated.push(row);
+                    }
+                    return updated;
+                };
+            }
+            if (method === 'deleteMany' && typeof adapter.delete === 'function') {
+                return async function(opt) {
+                    const ids = Array.isArray(opt.ids) ? opt.ids : [];
+                    const deleted = [];
+                    for (let j = 0; j < ids.length; j++) {
+                        const row = await adapter.delete(Object.assign({}, opt, { id: ids[j] }));
+                        if (row !== null && row !== undefined) deleted.push(row);
+                    }
+                    return deleted;
                 };
             }
         }
@@ -1324,7 +1747,9 @@
                 result = await resolveAdapter(safeOpt.key, action)(safeOpt);
             }
 
-            if (emitOnSuccess && !finalOpt.silent && result !== null) {
+            const isEmptyBatch = (action === 'insertMany' || action === 'updateMany' || action === 'deleteMany')
+                && Array.isArray(result) && result.length === 0;
+            if (emitOnSuccess && !finalOpt.silent && result !== null && !isEmptyBatch) {
                 let rowPayload;
                 if (action === 'clear') {
                     rowPayload = null;
@@ -1390,15 +1815,25 @@
     }
 
     const defaultBinder = {
-        get: function(root) {
+        get: function(root, opt) {
+            const coerce = Boolean(opt && opt.coerce);
             const result = {};
             forEachBoundNode(root, function(el, key, kind) {
                 if (kind === 'checkbox') setOwnProp(result, key, el.checked);
                 else if (kind === 'radio') { if (el.checked) setOwnProp(result, key, el.value); }
                 else if (kind === 'file') setOwnProp(result, key, el.files);
                 else if (kind === 'select-multiple') setOwnProp(result, key, Array.from(el.selectedOptions).map(function(o) { return o.value; }));
-                else if (kind === 'select' || kind === 'form') setOwnProp(result, key, el.value);
-                else setOwnProp(result, key, el.textContent);
+                else if (kind === 'select' || kind === 'form') {
+                    let val = el.value;
+                    if (coerce && el.tagName === 'INPUT' && (el.type === 'number' || el.type === 'range')) {
+                        if (val === '') val = null;
+                        else {
+                            const num = Number(val);
+                            if (Number.isFinite(num)) val = num;
+                        }
+                    }
+                    setOwnProp(result, key, val);
+                } else setOwnProp(result, key, el.textContent);
             });
             return result;
         },
@@ -1564,16 +1999,32 @@
             return runDataAction('count', opt, false);
         },
 
+        paginate: function(opt = {}) {
+            return runDataAction('paginate', opt, false);
+        },
+
         insert: function(opt = {}) {
             return runDataAction('insert', opt, true);
+        },
+
+        insertMany: function(opt = {}) {
+            return runDataAction('insertMany', opt, true);
         },
 
         update: function(opt = {}) {
             return runDataAction('update', opt, true);
         },
 
+        updateMany: function(opt = {}) {
+            return runDataAction('updateMany', opt, true);
+        },
+
         delete: function(opt = {}) {
             return runDataAction('delete', opt, true);
+        },
+
+        deleteMany: function(opt = {}) {
+            return runDataAction('deleteMany', opt, true);
         },
 
         clear: function(opt = {}) {
