@@ -620,6 +620,45 @@ describe('mw.element — DOM creation, patching, SVG, and URL security', () => {
             console.warn = origWarn;
         }
     });
+
+    it('updates or removes only the specified event type when patching shorthand on* handlers', () => {
+        const log = [];
+        const btn = h('button', {
+            onClick: () => log.push('click-1'),
+            onKeyDown: () => log.push('key-1')
+        }, 'Act');
+
+        // Patching onClick replaces only click and preserves keydown
+        element.patch(btn, { onClick: () => log.push('click-2') });
+        btn.dispatchEvent({ type: 'click' });
+        btn.dispatchEvent({ type: 'keydown' });
+        assert.deepEqual(log, ['click-2', 'key-1']);
+
+        // Passing null/false/undefined for a shorthand removes only that event type
+        log.length = 0;
+        element.patch(btn, { onClick: null });
+        btn.dispatchEvent({ type: 'click' });
+        btn.dispatchEvent({ type: 'keydown' });
+        assert.deepEqual(log, ['key-1']);
+
+        // Patching an unmanaged node with a falsy shorthand keeps it unmanaged
+        const unmanaged = h('span', 'plain');
+        element.patch(unmanaged, { onClick: false });
+        assert.equal(unmanaged.hasAttribute('data-mw-managed'), false);
+
+        // Explicit event map still replaces all option-attached listeners
+        log.length = 0;
+        element.patch(btn, { event: { mouseenter: () => log.push('enter-1') } });
+        btn.dispatchEvent({ type: 'keydown' });
+        btn.dispatchEvent({ type: 'mouseenter' });
+        assert.deepEqual(log, ['enter-1']);
+
+        // Cleanup on destroy removes remaining listeners
+        log.length = 0;
+        component.destroy(btn);
+        btn.dispatchEvent({ type: 'mouseenter' });
+        assert.deepEqual(log, []);
+    });
 });
 
 describe('mw.event — O(1) exact path, wildcard ordering, off({name}), re-entrancy', () => {
@@ -1507,6 +1546,43 @@ describe('mw.component — Keyed render() reconciliation & { create, update } de
         assert.deepEqual(ul.childNodes.map((n) => n.textContent), ['C2', 'D2', 'A2']);
         assert.deepEqual(logs, ['update:3', 'update:1', 'destroy:2', 'mount:4']);
     });
+
+    it('replaces keyed nodes instead of reusing them when rendering a different component name', () => {
+        const logs = [];
+        component.define('view-a', {
+            create: ({ item }) => {
+                const el = h('span', item.label);
+                component.onMount(el, () => logs.push(`mount:a:${item.id}`));
+                component.onDestroy(el, () => logs.push(`destroy:a:${item.id}`));
+                return el;
+            },
+            update: (_el, { item }) => logs.push(`update:a:${item.id}`)
+        });
+        component.define('view-b', {
+            create: ({ item }) => {
+                const el = h('div', item.label);
+                component.onMount(el, () => logs.push(`mount:b:${item.id}`));
+                component.onDestroy(el, () => logs.push(`destroy:b:${item.id}`));
+                return el;
+            },
+            update: (_el, { item }) => logs.push(`update:b:${item.id}`)
+        });
+
+        const host = h('section');
+        component.mount(host, document.body);
+
+        const first = component.render(host, [{ id: 1, label: 'A' }], 'view-a', { key: 'id' });
+        assert.equal(first[0].tagName, 'SPAN');
+        assert.deepEqual(logs, ['mount:a:1']);
+
+        logs.length = 0;
+        const second = component.render(host, [{ id: 1, label: 'B' }], 'view-b', { key: 'id' });
+        assert.notEqual(second[0], first[0]);
+        assert.equal(second[0].tagName, 'DIV');
+        assert.equal(host.childNodes.length, 1);
+        assert.equal(host.childNodes[0], second[0]);
+        assert.deepEqual(logs, ['destroy:a:1', 'mount:b:1']);
+    });
 });
 
 describe('mw.data — Batch CRUD (insertMany/updateMany/deleteMany), paginate(), and bind coerce', () => {
@@ -1626,6 +1702,28 @@ describe('mw.data — Batch CRUD (insertMany/updateMany/deleteMany), paginate(),
         assert.equal(mem.length, 1);
     });
 
+    it('supports flat row objects in custom adapter count() and paginate() fallbacks', async () => {
+        const flatRows = [
+            { id: 1, tag: 'a', score: 10 },
+            { id: 2, tag: 'b', score: 30 },
+            { id: 3, tag: 'a', score: 20 }
+        ];
+        data.use('custom-batch', {
+            select: () => flatRows.slice()
+        });
+
+        const totalA = await data.count({ key: 'custom-batch', query: { where: { tag: 'a' } } });
+        assert.equal(totalA, 2);
+
+        const page = await data.paginate({
+            key: 'custom-batch',
+            query: { where: { tag: 'a' }, sort: '-score', page: 1, pageSize: 1 }
+        });
+        assert.equal(page.total, 2);
+        assert.equal(page.totalPages, 2);
+        assert.deepEqual(page.rows, [{ id: 3, tag: 'a', score: 20 }]);
+    });
+
     it('data.bind.get(form, { coerce: true }) converts number and range inputs to numbers', () => {
         const form = h('form',
             h('input', { type: 'text', name: 'title', value: 'Widget' }),
@@ -1643,5 +1741,268 @@ describe('mw.data — Batch CRUD (insertMany/updateMany/deleteMany), paginate(),
         assert.equal(coerced.price, 42.5);
         assert.equal(coerced.emptyNum, null);
         assert.equal(coerced.rating, 8);
+    });
+});
+
+describe('Convenience APIs — dataset, event overloads, direct components, computed/batch, collection, multi-checkbox', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        event.reset();
+        component.clear(document.body);
+        component.reset();
+        data.use(null);
+        data.clearInterceptors();
+        data.configure({ storagePrefix: 'mw:' });
+    });
+
+    it('supports dataset camelCase-to-kebab conversion, patch removal, and expanded HTML shorthands', () => {
+        const el = h('input', {
+            type: 'text',
+            tabindex: 0,
+            maxlength: 32,
+            pattern: '[a-z]+',
+            autofocus: true,
+            dataset: {
+                delId: 42,
+                rowActive: true,
+                skipFalse: false,
+                skipNull: null
+            },
+            attrs: { 'data-del-id': 'explicit-override' }
+        });
+
+        assert.equal(el.getAttribute('tabindex'), '0');
+        assert.equal(el.getAttribute('maxlength'), '32');
+        assert.equal(el.getAttribute('pattern'), '[a-z]+');
+        assert.equal(el.hasAttribute('autofocus'), true);
+        assert.equal(el.getAttribute('data-del-id'), 'explicit-override');
+        assert.equal(el.getAttribute('data-row-active'), 'true');
+        assert.equal(el.hasAttribute('data-skip-false'), false);
+        assert.equal(el.hasAttribute('data-skip-null'), false);
+
+        element.patch(el, {
+            autofocus: false,
+            dataset: { rowActive: false, delId: 99 }
+        });
+        assert.equal(el.hasAttribute('autofocus'), false);
+        assert.equal(el.hasAttribute('data-row-active'), false);
+        assert.equal(el.getAttribute('data-del-id'), '99');
+    });
+
+    it('supports positional overloads on mw.event.on/once/off with owner auto-cleanup', () => {
+        const host = h('div');
+        component.mount(host, document.body);
+        const log = [];
+
+        const onPing = (v) => log.push(`ping:${v}`);
+        event.on('ping', onPing, host);
+        event.on('ping', (v) => log.push(`opt:${v}`), { owner: host });
+        event.once('boot', (v) => log.push(`boot:${v}`));
+
+        event.emit('boot', 1);
+        event.emit('boot', 2);
+        event.emit('ping', 'a');
+        assert.deepEqual(log, ['boot:1', 'ping:a', 'opt:a']);
+
+        // Positional off(name, handler) removes only that handler
+        log.length = 0;
+        event.off('ping', onPing);
+        event.emit('ping', 'b');
+        assert.deepEqual(log, ['opt:b']);
+
+        // Destroying owner removes remaining owner-bound listener
+        log.length = 0;
+        component.destroy(host);
+        event.emit('ping', 'c');
+        assert.deepEqual(log, []);
+
+        // Positional off(name) clears all listeners for that name
+        event.on('clearme', () => log.push('x'));
+        event.off('clearme');
+        event.emit('clearme');
+        assert.deepEqual(log, []);
+
+        assert.throws(() => event.on('', () => {}), /mw\.event\.on needs a name/);
+        assert.throws(() => event.on('x', null), /mw\.event\.on needs a handler function/);
+        assert.throws(() => event.once('x', null), /mw\.event\.once needs a handler function/);
+    });
+
+    it('supports direct component factories and { create, update } objects in create() and keyed render()', () => {
+        const logs = [];
+        const CardA = {
+            name: 'card-a',
+            create: ({ item }) => {
+                const el = h('span', item.label);
+                component.onMount(el, () => logs.push(`mount:A:${item.id}`));
+                component.onDestroy(el, () => logs.push(`destroy:A:${item.id}`));
+                return el;
+            },
+            update: (el, { item }) => {
+                element.patch(el, { text: item.label });
+                logs.push(`update:A:${item.id}`);
+            }
+        };
+        const CardB = ({ item }) => {
+            const el = h('div', item.label);
+            component.onMount(el, () => logs.push(`mount:B:${item.id}`));
+            return el;
+        };
+
+        const host = h('section');
+        component.mount(host, document.body);
+
+        // Direct create(fn, props)
+        const standalone = component.create(CardB, { item: { id: 9, label: 'Solo' }, parent: host });
+        assert.equal(standalone.tagName, 'DIV');
+        assert.equal(standalone.getAttribute('data-mw-component'), 'CardB');
+        assert.deepEqual(logs, ['mount:B:9']);
+
+        // Keyed render with direct { create, update } object reuses nodes and calls update
+        logs.length = 0;
+        const r1 = component.render(host, [{ id: 1, label: 'One' }], CardA, { key: 'id' });
+        assert.equal(r1[0].tagName, 'SPAN');
+        assert.equal(r1[0].getAttribute('data-mw-component'), 'card-a');
+        assert.deepEqual(logs, ['mount:A:1']);
+
+        logs.length = 0;
+        const r2 = component.render(host, [{ id: 1, label: 'One!' }], CardA, { key: 'id' });
+        assert.equal(r2[0], r1[0]);
+        assert.equal(r2[0].textContent, 'One!');
+        assert.deepEqual(logs, ['update:A:1']);
+
+        // Switching direct component definition replaces instead of reusing
+        logs.length = 0;
+        const r3 = component.render(host, [{ id: 1, label: 'Switched' }], CardB, { key: 'id' });
+        assert.notEqual(r3[0], r1[0]);
+        assert.equal(r3[0].tagName, 'DIV');
+        assert.deepEqual(logs, ['destroy:A:1', 'mount:B:1']);
+    });
+
+    it('supports mw.state.batch() and glitch-free mw.state.computed() with owner cleanup', () => {
+        const a = state(1);
+        const b = state(2);
+        const c = state.computed(a, (x) => x * 10);
+        const d = state.computed([c, b], (x, y) => x + y);
+
+        assert.equal(c.get(), 10);
+        assert.equal(d.get(), 12);
+
+        const dLog = [];
+        const aLog = [];
+        const host = h('span');
+        component.mount(host, document.body);
+
+        a.subscribe((next, prev) => aLog.push(`${prev}->${next}`));
+        d.subscribe((next, prev) => dLog.push(`${prev}->${next}`));
+        d.bind(host, (val, el) => element.patch(el, { text: `sum:${val}` }));
+        assert.equal(host.textContent, 'sum:12');
+
+        // Batch multiple updates (including nested batch + mid-batch fresh computed read + diamond order)
+        let midRead = null;
+        const ret = state.batch(() => {
+            b.set(5);
+            state.batch(() => {
+                a.set(99);
+                a.set(2);
+            });
+            midRead = d.get();
+            return 'ok';
+        });
+
+        assert.equal(ret, 'ok');
+        assert.equal(midRead, 25, 'computed.get() must be fresh even inside batch()');
+        assert.deepEqual(aLog, ['1->2']);
+        assert.deepEqual(dLog, ['12->25'], 'Diamond computed should fire exactly once with no intermediate glitch');
+        assert.equal(host.textContent, 'sum:25');
+
+        // Reverting back to initial value inside a batch emits nothing
+        aLog.length = 0;
+        state.batch(() => {
+            a.set(100);
+            a.set(2);
+        });
+        assert.deepEqual(aLog, []);
+
+        // Owner auto-disposes computed dependency subscriptions
+        const ownedHost = h('div');
+        component.mount(ownedHost, document.body);
+        let computeCalls = 0;
+        const ownedComputed = state.computed(a, (x) => {
+            computeCalls++;
+            return x + 1;
+        }, ownedHost);
+        assert.equal(ownedComputed.get(), 3);
+        const beforeDestroy = computeCalls;
+        component.destroy(ownedHost);
+        a.set(3);
+        assert.equal(computeCalls, beforeDestroy, 'Computed bound to owner should stop recomputing after destroy');
+
+        // Explicit dispose() also stops updates
+        c.dispose();
+        d.dispose();
+    });
+
+    it('provides key-scoped CRUD and onChange() via mw.data.collection(key)', async () => {
+        assert.throws(() => data.collection(''), /"key" must be a non-empty string/);
+
+        const todos = data.collection('todos');
+        assert.equal(todos.key, 'todos');
+
+        const host = h('div');
+        component.mount(host, document.body);
+        const actions = [];
+        todos.onChange((ev) => actions.push(ev.action), host);
+
+        const first = await todos.insert({ title: 'Milk', done: false, rank: 2 });
+        const batch = await todos.insertMany([
+            { title: 'Bread', done: true, rank: 1 },
+            { title: 'Eggs', done: false, rank: 3 }
+        ]);
+        assert.equal(batch.length, 2);
+        assert.equal((await todos.select(first.id)).data.title, 'Milk');
+
+        const open = await todos.select({ where: { done: false }, sort: '-rank' });
+        assert.deepEqual(open.map((r) => r.data.title), ['Eggs', 'Milk']);
+        assert.equal(await todos.count({ where: { done: false } }), 2);
+
+        const page = await todos.paginate({ where: { done: false }, sort: 'rank', page: 1, pageSize: 1 });
+        assert.equal(page.total, 2);
+        assert.equal(page.totalPages, 2);
+        assert.equal(page.rows[0].data.title, 'Milk');
+
+        await todos.update(first.id, { done: true });
+        await todos.updateMany([{ id: batch[1].id, data: { rank: 10 } }]);
+        await todos.delete(batch[0].id);
+        await todos.deleteMany([first.id]);
+        assert.equal(await todos.count(), 1);
+
+        assert.deepEqual(actions, ['insert', 'insertMany', 'update', 'updateMany', 'delete', 'deleteMany']);
+
+        // Destroying owner unsubscribes onChange
+        component.destroy(host);
+        await todos.clear();
+        assert.equal(await todos.count(), 0);
+        assert.equal(actions.length, 6);
+    });
+
+    it('binds multiple checkboxes sharing the same name as a string value array while keeping single checkboxes boolean', () => {
+        const form = h('form',
+            h('input', { type: 'checkbox', name: 'agree' }),
+            h('input', { type: 'checkbox', name: 'roles', value: 'admin' }),
+            h('input', { type: 'checkbox', name: 'roles', value: 'editor' }),
+            h('input', { type: 'checkbox', name: 'roles', value: 'viewer' })
+        );
+
+        data.bind.set(form, { agree: true, roles: ['admin', 'viewer'] });
+        assert.deepEqual(data.bind.get(form), {
+            agree: true,
+            roles: ['admin', 'viewer']
+        });
+
+        data.bind.reset(form);
+        assert.deepEqual(data.bind.get(form), {
+            agree: false,
+            roles: []
+        });
     });
 });

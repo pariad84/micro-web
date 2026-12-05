@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~8.8%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~10.3%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-A **zero-dependency micro UI & CRUD library** (~8.8 KB min+gzip / 7.8 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
+A **zero-dependency micro UI & CRUD library** (~10.3 KB min+gzip / 9.2 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
 **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** · **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` (unminified + JSDoc) | 77.9 KB |
-| `mw.min.js` (minified) | 27.1 KB |
-| `mw.min.js` (**gzip**) | **8.8 KB** |
-| `mw.min.js` (**brotli**) | **7.8 KB** |
+| `mw.js` (unminified + JSDoc) | 92.9 KB |
+| `mw.min.js` (minified) | 31.6 KB |
+| `mw.min.js` (**gzip**) | **10.3 KB** |
+| `mw.min.js` (**brotli**) | **9.2 KB** |
 
 ## Why `micro-web`?
 
@@ -23,11 +23,11 @@ A **zero-dependency micro UI & CRUD library** (~8.8 KB min+gzip / 7.8 KB brotli)
 
 It gives you **five simple building blocks** in one file:
 
-- **`mw.element`** — Create and update HTML/SVG elements (`create`, `h`, `patch`) with event delegation (`delegate`) and built-in XSS protection
+- **`mw.element`** — Create and update HTML/SVG elements (`create`, `h`, `patch`) with `dataset` shorthands, event delegation (`delegate`), and built-in XSS protection
 - **`mw.event`** — Lightweight event bus (`on`, `once`, `off`, `emit`) with wildcard patterns (`data:*`, `*`) and automatic cleanup when a DOM node is destroyed
-- **`mw.component`** — Reusable UI factories with `onMount` / `onDestroy` hooks and keyed list reconciliation (`render`)
-- **`mw.state`** — Explicit, zero-magic reactive state container (`get`, `set`, `update`, `bind`) with automatic DOM owner cleanup
-- **`mw.data`** — Unified async CRUD (`select`, `count`, `paginate`, `insert`/`insertMany`, `update`/`updateMany`, `delete`/`deleteMany`, `clear`) backed by `localStorage` (+ memory fallback), swappable adapters (`use`), request hooks (`intercept`), and form binding (`data.bind`)
+- **`mw.component`** — Reusable UI factories (registered by name or passed directly) with `onMount` / `onDestroy` hooks and keyed list reconciliation (`render`)
+- **`mw.state`** — Explicit, zero-magic reactive state (`get`, `set`, `update`, `bind`), derived `computed`, and `batch` updates with automatic DOM owner cleanup
+- **`mw.data`** — Unified async CRUD (`select`, `count`, `paginate`, `insert`/`insertMany`, `update`/`updateMany`, `delete`/`deleteMany`, `clear`), key-scoped `collection(key)`, swappable adapters (`use`), request hooks (`intercept`), and form binding (`data.bind`)
 
 ---
 
@@ -90,31 +90,48 @@ Try the **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.ht
 
 ### Form Binding (`mw.data.bind`)
 
-Read, populate, and reset form inputs in one call — automatically handling `checkbox`, `radio`, `select`, `file`, and `[data-mw-bind]` elements without touching inputs inside nested child components.
+Read, populate, and reset form inputs in one call — automatically handling single booleans and multi-checkbox groups (`string[]`), `radio`, `select`, `file`, and `[data-mw-bind]` elements without touching inputs inside nested child components.
 
 ```js
 const form = h('form',
   h('input', { name: 'title', type: 'text' }),
-  h('input', { name: 'done', type: 'checkbox' })
+  h('input', { name: 'done', type: 'checkbox' }),
+  h('input', { name: 'tags', type: 'checkbox', value: 'ui' }),
+  h('input', { name: 'tags', type: 'checkbox', value: 'crud' })
 );
 
-mw.data.bind.set(form, { title: 'Write docs', done: true });
-const values = mw.data.bind.get(form); // { title: 'Write docs', done: true }
+mw.data.bind.set(form, { title: 'Write docs', done: true, tags: ['ui'] });
+const values = mw.data.bind.get(form); // { title: 'Write docs', done: true, tags: ['ui'] }
 mw.data.bind.reset(form);              // Clears inputs back to initial state
 ```
 
-### Explicit State Binding (`mw.state`)
+### Explicit State, Computed & Batch (`mw.state`)
 
-Synchronize multiple DOM elements from a single UI state without a Virtual DOM or Proxy magic — bindings unsubscribe automatically when their DOM node is destroyed.
+Synchronize multiple DOM elements from explicit UI state without a Virtual DOM or Proxy magic — bindings and `computed` dependencies unsubscribe automatically when their DOM node is destroyed.
 
 ```js
 const selected = mw.state(new Set());
+const pageRows = mw.state([]);
+const summary = mw.state.computed([selected, pageRows], (ids, rows) => `${ids.size} / ${rows.length} selected`);
 
-selected.bind(deleteBtn, (ids, el) =>
-  mw.element.patch(el, { disabled: ids.size === 0, text: `Delete (${ids.size})` })
-);
+summary.bind(badge, (text, el) => mw.element.patch(el, { text }));
 
-selected.set(new Set([1, 2])); // Updates every bound element in sync
+mw.state.batch(() => {
+  selected.set(new Set([1, 2]));
+  pageRows.set([{ id: 1 }, { id: 2 }, { id: 3 }]);
+}); // Notifies `summary` once with "2 / 3 selected"
+```
+
+### Scoped Collections (`mw.data.collection`)
+
+Bind a resource key once for concise CRUD and change subscriptions:
+
+```js
+const todos = mw.data.collection('todos');
+
+todos.onChange(refresh, list);
+await todos.insert({ title: 'Ship docs', done: false });
+const page = await todos.paginate({ where: { done: false }, sort: '-id', page: 1, pageSize: 10 });
 ```
 
 ### Storage Adapters (`use`) vs Request Hooks (`intercept`)
@@ -147,34 +164,37 @@ mw.data.use('users', {
 ### 1. `mw.element`
 - `element.create(opt)` — Create an HTML/SVG element using an options object.
 - `element.h(tagName, [opt], ...children)` — Shorter helper for building nested trees.
-- `element.patch(el, opt)` — Update an existing element in place. Existing child nodes passed back in `children` keep their listeners and lifecycle; removed children are cleaned up automatically.
+- `element.patch(el, opt)` — Update an existing element in place. Existing child nodes passed back in `children` keep their listeners and lifecycle; removed children are cleaned up automatically. Shorthand `on*` props update or remove (`null`/`false`/`undefined`) only their own event type, while passing `event` replaces all option-attached listeners.
 
-> **Quick tip (shorthands vs `attrs`/`props`)**: Common attributes (`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `colspan`, `rowspan`), properties (`checked`, `multiple`, `indeterminate`), conditional `className` (string, array, or `{ active: true }` map), `on*` handlers (`onClick`, `onInput`, `onSubmit`), and delegated events (`delegate: { 'click button.del': (e, target) => ... }`) can be passed directly on the options object. Use `attrs` / `props` / `event` for custom attributes or explicit overrides.
+> **Quick tip (shorthands vs `attrs`/`props`)**: Common attributes (`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `tabindex`, `maxlength`, `pattern`, `autofocus`, `colspan`, `rowspan`, etc.), `dataset` (`{ delId: 1 }` → `data-del-id="1"`), properties (`checked`, `multiple`, `indeterminate`), conditional `className` (string, array, or `{ active: true }` map), `on*` handlers (`onClick`, `onInput`, `onSubmit`), and delegated events (`delegate: { 'click button.del': (e, target) => ... }`) can be passed directly on the options object. Use `attrs` / `props` / `event` for custom attributes or explicit overrides.
 
 ### 2. `mw.event`
-- `event.on({ name, handler, owner? })` / `event.once(...)` — Listen to exact event names or trailing wildcards (`'data:*'`, `'*'`). Passing a DOM node as `owner` automatically unsubscribes when that node is destroyed.
-- `event.off({ name, handler? })` — Remove one handler, or all handlers for `name` if `handler` is omitted.
+- `event.on(name, handler, owner?)` / `event.on({ name, handler, owner? })` / `event.once(...)` — Listen to exact event names or trailing wildcards (`'data:*'`, `'*'`). Passing a DOM node as `owner` automatically unsubscribes when that node is destroyed.
+- `event.off(name, handler?)` / `event.off({ name, handler? })` — Remove one handler, or all handlers for `name` if `handler` is omitted.
 - `event.emit(name, payload?)` — Notify matching listeners in registration order (an error in one listener will not stop others).
 - `event.reset()` — Clear all listeners. Set `event.debug = true` to log events to the console.
 
 ### 3. `mw.component`
 - `component.define(name, factory | { create, update })` / `get(name)` / `undefine(name)` / `reset()`
-- `component.create({ name, parent?, ...props })`
+- `component.create({ name, parent?, ...props })` / `component.create(factoryOrDef, props?)`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)` *(supports `{ key, update, empty }` in `extra` for keyed DOM reuse & empty state)*
+- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, nameOrDef, extra?)` *(accepts registered names or direct factory / `{ name?, create, update }` objects; supports `{ key, update, empty }` in `extra` for keyed DOM reuse & empty state)*
 
 > **Important**: Always remove managed elements with `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, or `mw.element.patch()` instead of native `el.remove()`, so `onDestroy` hooks and `owner`-bound listeners are cleaned up properly.
 
 ### 4. `mw.state`
 - `const box = mw.state(initialValue)` — Returns `{ get, set, update, notify, reset, subscribe(fn, owner?), bind(el, fn, opt?) }`. Uses `Object.is` deduplication and cleans up automatically when `owner` / `el` is destroyed.
+- `mw.state.computed(dep | deps, fn, owner?)` — Creates a read-only glitch-free derived state (`get`, `subscribe`, `bind`, `dispose`) that auto-cleans up with `owner`.
+- `mw.state.batch(fn)` — Groups multiple state updates so subscribers notify once at the end.
 
 ### 5. `mw.data`
 - `data.configure({ storagePrefix })` / `getConfig()` — Prefix keys in `localStorage` (default `'mw:'`).
 - `data.use(adapter)` / `data.use(key, adapter)` — Replace the storage adapter globally or for a single key.
 - `data.intercept(async (ctx, next) => ...)` / `clearInterceptors()` — Add or remove CRUD request hooks.
+- `data.collection(key)` — Returns a key-scoped handle (`select`, `count`, `paginate`, `insert`, `insertMany`, `update`, `updateMany`, `delete`, `deleteMany`, `clear`, `use`, `onChange`).
 - `data.select / count / paginate / insert / insertMany / update / updateMany / delete / deleteMany / clear` — Async CRUD methods. `paginate` returns `{ rows, total, page, pageSize, totalPages }` in a single pass; batch methods perform one read/write and emit one `data:<key>` event.
-- `data.bind.get(root, { coerce? })` / `set(root, values)` / `reset(root)` / `use(binder)` — Form and `[data-mw-bind]` helpers (pass `{ coerce: true }` to convert numeric inputs to numbers).
+- `data.bind.get(root, { coerce? })` / `set(root, values)` / `reset(root)` / `use(binder)` — Form and `[data-mw-bind]` helpers (supports `{ coerce: true }` for numeric inputs and multi-checkbox groups sharing the same `name`).
 
 ---
 

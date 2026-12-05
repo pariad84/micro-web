@@ -13,11 +13,13 @@
  * @property {string} [namespace] - Namespace URI (auto-assigned for <svg> and inherited by children)
  * @property {ClassNameInput} [className] - Element class string, conditional array, or { className: truthy } map
  * @property {Object.<string, string|number|boolean|null|undefined>} [attrs] - HTML/SVG attributes (boolean false/null omitted or removed on patch; aria-* booleans kept as strings; blocks javascript:/vbscript:/data:text/html in URL attrs, inline on* handlers, and srcdoc)
+ * @property {Object.<string, string|number|boolean|null|undefined>} [dataset] - Data attributes map (camelCase keys convert to data-* kebab-case; false/null/undefined omitted or removed on patch)
  * @property {Object.<string, string|number|null|undefined|false>} [style] - Inline styles ('--x' and kebab-case use setProperty; false/null removed on patch; numeric camelCase values get 'px' unless unitless)
  * @property {Object.<string, *>} [props] - Arbitrary DOM properties (checked, disabled, htmlFor, innerHTML, etc.). Note: innerHTML is not escaped and skips child cleanup/onDestroy — use only with trusted static markup
  * @property {string|number|boolean|null} [text] - textContent value (clears managed children on patch; null/false clears text)
  * @property {string|number|null} [value] - Form control value (applied after children are appended)
- * @property {Object.<string, EventListener|{handler: EventListener, options: (boolean|AddEventListenerOptions)}>} [event] - Event listener map (replaces previously attached option listeners on patch)
+ * @property {Object.<string, EventListener|{handler: EventListener, options: (boolean|AddEventListenerOptions)}|null|false|undefined>} [event] - Event listener map (replaces all previously attached option listeners on patch; shorthand on* props like onClick/onInput update or remove only their own event type)
+ * @property {Object.<string, function(Event, Element): void|{handler: function(Event, Element): void, options: (boolean|AddEventListenerOptions)}|null|false|undefined>} [delegate] - Delegated event map keyed by '<event> <selector>' (e.g. 'click button.del')
  * @property {Array<Node|ElementOptions|string|number|Array|false|null|undefined>} [children] - Child nodes/descriptors (nested arrays allowed; on patch, unretained children are cleaned up and newly added children fire onMount if connected)
  * @property {function(HTMLElement|SVGElement): void} [ref] - Callback receiving the created/patched element
  * @property {Node} [parent] - Parent node to append to (plain appendChild; use mw.component.mount to trigger onMount)
@@ -36,16 +38,20 @@
  * @property {string|{field: string, dir: ('asc'|'desc')}} [sort] - 'field' | '-field' | {field, dir} (empty values sort last; strings use numeric collation)
  * @property {number} [offset]
  * @property {number} [limit]
+ * @property {number} [page]
+ * @property {number} [pageSize]
  */
 
 /**
  * @typedef {Object} DataOptions
  * @property {string} key - Data resource key (required, non-empty string)
  * @property {string|number} [id] - Target record ID
- * @property {*} [data] - Record payload to insert or update
+ * @property {Array<string|number>} [ids] - Target record IDs for deleteMany
+ * @property {*} [data] - Record payload to insert or update (or array of payloads for insertMany)
+ * @property {Array<*>} [items] - Batch payloads/specs for insertMany or updateMany
  * @property {boolean} [replace] - Replace entire data object instead of shallow merge on update
  * @property {boolean} [silent] - Suppress 'data:<key>' event on success (failures still emit 'error:data')
- * @property {QueryOptions} [query] - Query options for select
+ * @property {QueryOptions} [query] - Query options for select/count/paginate
  */
 
 /**
@@ -57,15 +63,19 @@
  * @typedef {Object} DataAdapter
  * @property {function(DataOptions): (Promise<*>|*)} [select] - Query records
  * @property {function(DataOptions): (Promise<number>|number)} [count] - Count records matching optional query.where
+ * @property {function(DataOptions): (Promise<*>|*)} [paginate] - Single-pass pagination returning { rows, total, page, pageSize, totalPages }
  * @property {function(DataOptions): (Promise<*>|*)} [insert] - Create a record
+ * @property {function(DataOptions): (Promise<Array<*>>|Array<*>)} [insertMany] - Create multiple records in one batch
  * @property {function(DataOptions): (Promise<*>|*)} [update] - Update a record (return null if not found to suppress event)
+ * @property {function(DataOptions): (Promise<Array<*>>|Array<*>)} [updateMany] - Update multiple records in one batch
  * @property {function(DataOptions): (Promise<*>|*)} [delete] - Delete a record (return null if not found to suppress event)
+ * @property {function(DataOptions): (Promise<Array<*>>|Array<*>)} [deleteMany] - Delete multiple records in one batch
  * @property {function(DataOptions): (Promise<*>|*)} [clear] - Clear all records for a key
  */
 
 /**
  * @typedef {Object} DataBinder
- * @property {function(HTMLElement, *=): *} [get] - Extract bound values from a container (single checkbox returns boolean; use a custom binder for multi-checkbox groups with the same name)
+ * @property {function(HTMLElement, *=): *} [get] - Extract bound values from a container (single checkbox returns boolean; multiple checkboxes with the same name return an array of checked values)
  * @property {function(HTMLElement, *, *=): HTMLElement} [set] - Populate bound elements inside a container
  * @property {function(HTMLElement, *=): HTMLElement} [reset] - Reset bound elements inside a container
  */
@@ -184,15 +194,33 @@
     const INLINE_EVENT_ATTR_RE = /^on[a-z]/i;
     const SHORTHAND_EVENT_RE = /^on([A-Z][A-Za-z0-9]*)$/;
     const DELEGATE_KEY_RE = /^\s*([^\s]+)\s+(.+)$/;
+    const CAMEL_CASE_RE = /[A-Z]/g;
     const SHORTHAND_ATTRS = Object.assign(Object.create(null), {
         id: 1, name: 1, type: 1, placeholder: 1, href: 1, src: 1, action: 1,
         formaction: 1, target: 1, rel: 1, title: 1, alt: 1, role: 1, for: 1,
-        disabled: 1, required: 1, readonly: 1, hidden: 1,
-        min: 1, max: 1, step: 1, rows: 1, cols: 1, colspan: 1, rowspan: 1, autocomplete: 1
+        disabled: 1, required: 1, readonly: 1, hidden: 1, autofocus: 1, draggable: 1,
+        tabindex: 1, maxlength: 1, minlength: 1, pattern: 1, accept: 1, download: 1,
+        width: 1, height: 1, min: 1, max: 1, step: 1, rows: 1, cols: 1,
+        colspan: 1, rowspan: 1, autocomplete: 1
     });
     const SHORTHAND_PROPS = Object.assign(Object.create(null), {
         checked: 1, selected: 1, multiple: 1, indeterminate: 1
     });
+
+    function toDataAttr(key) {
+        return 'data-' + key.replace(CAMEL_CASE_RE, function(ch) { return '-' + ch.toLowerCase(); });
+    }
+
+    function applyDataset(el, dataset, isPatch) {
+        for (const [key, value] of Object.entries(dataset)) {
+            const attrName = toDataAttr(key);
+            if (value === null || value === undefined || value === false) {
+                if (isPatch) el.removeAttribute(attrName);
+                continue;
+            }
+            el.setAttribute(attrName, String(value));
+        }
+    }
 
     function isUnsafeUrl(value) {
         const normalized = String(value).replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
@@ -266,6 +294,27 @@
         return name.charAt(name.length - 1) === '*';
     }
 
+    function normalizeEventArgs(optOrName, handler, ownerOrOpt) {
+        if (typeof optOrName === 'string') {
+            const owner = isDomNode(ownerOrOpt)
+                ? ownerOrOpt
+                : (isPlainObject(ownerOrOpt) ? ownerOrOpt.owner : undefined);
+            return { name: optOrName, handler: handler, owner: owner };
+        }
+        return optOrName || {};
+    }
+
+    function toQueryOpt(key, arg) {
+        if (arg === undefined || arg === null) return { key: key };
+        if (isPlainObject(arg)) {
+            if (hasOwn.call(arg, 'query') || hasOwn.call(arg, 'id')) {
+                return Object.assign({}, arg, { key: key });
+            }
+            return { key: key, query: arg };
+        }
+        return { key: key };
+    }
+
     // --- Data & Binder shared constants & stateless helpers ---
 
     const BIND_SELECTOR = '[data-mw-bind], input[name], select[name], textarea[name]';
@@ -297,8 +346,12 @@
     }
 
     function getField(row, field) {
+        if (!row || typeof row !== 'object') return undefined;
         if (field === 'id') return row.id;
-        return isPlainObject(row.data) && hasOwn.call(row.data, field) ? row.data[field] : undefined;
+        if (isPlainObject(row.data) && hasOwn.call(row.data, field)) {
+            return row.data[field];
+        }
+        return field !== 'data' && hasOwn.call(row, field) ? row[field] : undefined;
     }
 
     function isEmptySortValue(v) {
@@ -437,16 +490,43 @@
         }
     }
 
+    function collectBoundNodes(root) {
+        const entries = [];
+        const checkboxCounts = Object.create(null);
+        forEachBoundNode(root, function(el, key, kind) {
+            entries.push([el, key, kind]);
+            if (kind === 'checkbox') {
+                checkboxCounts[key] = (checkboxCounts[key] || 0) + 1;
+            }
+        });
+        return { entries: entries, checkboxCounts: checkboxCounts };
+    }
+
     const defaultBinder = {
         get: function(root, opt) {
             const coerce = Boolean(opt && opt.coerce);
             const result = {};
-            forEachBoundNode(root, function(el, key, kind) {
-                if (kind === 'checkbox') setOwnProp(result, key, el.checked);
-                else if (kind === 'radio') { if (el.checked) setOwnProp(result, key, el.value); }
-                else if (kind === 'file') setOwnProp(result, key, el.files);
-                else if (kind === 'select-multiple') setOwnProp(result, key, Array.from(el.selectedOptions).map(function(o) { return o.value; }));
-                else if (kind === 'select' || kind === 'form') {
+            const collected = collectBoundNodes(root);
+            const entries = collected.entries;
+            const checkboxCounts = collected.checkboxCounts;
+            for (let i = 0; i < entries.length; i++) {
+                const el = entries[i][0];
+                const key = entries[i][1];
+                const kind = entries[i][2];
+                if (kind === 'checkbox') {
+                    if (checkboxCounts[key] > 1) {
+                        if (!hasOwn.call(result, key)) setOwnProp(result, key, []);
+                        if (el.checked) result[key].push(el.value);
+                    } else {
+                        setOwnProp(result, key, el.checked);
+                    }
+                } else if (kind === 'radio') {
+                    if (el.checked) setOwnProp(result, key, el.value);
+                } else if (kind === 'file') {
+                    setOwnProp(result, key, el.files);
+                } else if (kind === 'select-multiple') {
+                    setOwnProp(result, key, Array.from(el.selectedOptions).map(function(o) { return o.value; }));
+                } else if (kind === 'select' || kind === 'form') {
                     let val = el.value;
                     if (coerce && el.tagName === 'INPUT' && (el.type === 'number' || el.type === 'range')) {
                         if (val === '') val = null;
@@ -456,25 +536,44 @@
                         }
                     }
                     setOwnProp(result, key, val);
-                } else setOwnProp(result, key, el.textContent);
-            });
+                } else {
+                    setOwnProp(result, key, el.textContent);
+                }
+            }
             return result;
         },
 
         set: function(root, values) {
             if (!values) return root;
-            forEachBoundNode(root, function(el, key, kind) {
-                if (!hasOwn.call(values, key) || values[key] === undefined) return;
+            const collected = collectBoundNodes(root);
+            const entries = collected.entries;
+            const checkboxCounts = collected.checkboxCounts;
+            for (let i = 0; i < entries.length; i++) {
+                const el = entries[i][0];
+                const key = entries[i][1];
+                const kind = entries[i][2];
+                if (!hasOwn.call(values, key) || values[key] === undefined) continue;
                 const val = values[key];
-                if (kind === 'checkbox') el.checked = Boolean(val);
-                else if (kind === 'radio') el.checked = (val !== null && String(el.value) === String(val));
-                else if (kind === 'file') return; // File inputs cannot be set programmatically for security reasons
-                else if (kind === 'select-multiple') {
+                if (kind === 'checkbox') {
+                    if (checkboxCounts[key] > 1) {
+                        const arr = Array.isArray(val) ? val.map(String) : [];
+                        el.checked = arr.indexOf(String(el.value)) !== -1;
+                    } else {
+                        el.checked = Boolean(val);
+                    }
+                } else if (kind === 'radio') {
+                    el.checked = (val !== null && String(el.value) === String(val));
+                } else if (kind === 'file') {
+                    continue; // File inputs cannot be set programmatically for security reasons
+                } else if (kind === 'select-multiple') {
                     const arr = Array.isArray(val) ? val.map(String) : [];
                     Array.from(el.options).forEach(function(o) { o.selected = arr.indexOf(o.value) !== -1; });
-                } else if (kind === 'select' || kind === 'form') el.value = (val === null) ? '' : String(val);
-                else el.textContent = (val === null) ? '' : String(val);
-            });
+                } else if (kind === 'select' || kind === 'form') {
+                    el.value = (val === null) ? '' : String(val);
+                } else {
+                    el.textContent = (val === null) ? '' : String(val);
+                }
+            }
             return root;
         },
 
@@ -627,16 +726,64 @@
         }
     }
 
-    function applyEvents(el, eventMap, isPatch) {
-        const valid = [];
+    function applyEvents(el, eventMap, replaceAll) {
+        const entries = [];
+        let hasAdditions = false;
         for (const [type, spec] of Object.entries(eventMap)) {
             const handler = typeof spec === 'function' ? spec : spec && spec.handler;
             const options = typeof spec === 'function' ? undefined : spec && spec.options;
             if (typeof handler === 'function') {
-                valid.push([type, handler, options]);
+                entries.push([type, handler, options]);
+                hasAdditions = true;
+            } else {
+                entries.push([type, null, undefined]);
             }
         }
-        bindListenerList(el, 'eventOffs', valid, isPatch);
+
+        const existing = metaMap.get(el);
+        if (replaceAll && existing && existing.eventOffs) {
+            existing.eventOffs.forEach(function(off) { off(); });
+            existing.eventOffs.clear();
+        }
+
+        if (!hasAdditions) {
+            if (!replaceAll && existing && existing.eventOffs) {
+                for (let i = 0; i < entries.length; i++) {
+                    const type = entries[i][0];
+                    const prevOff = existing.eventOffs.get(type);
+                    if (prevOff) {
+                        prevOff();
+                        existing.eventOffs.delete(type);
+                    }
+                }
+            }
+            return;
+        }
+
+        const meta = ensureMeta(el);
+        if (!meta.eventOffs) {
+            meta.eventOffs = new Map();
+            meta.cleanups.push(function() {
+                meta.eventOffs.forEach(function(off) { off(); });
+                meta.eventOffs.clear();
+            });
+        }
+        for (let i = 0; i < entries.length; i++) {
+            const type = entries[i][0];
+            const listener = entries[i][1];
+            const options = entries[i][2];
+            const prevOff = meta.eventOffs.get(type);
+            if (prevOff) {
+                prevOff();
+                meta.eventOffs.delete(type);
+            }
+            if (listener) {
+                el.addEventListener(type, listener, options);
+                meta.eventOffs.set(type, function() {
+                    el.removeEventListener(type, listener, options);
+                });
+            }
+        }
     }
 
     function applyDelegates(el, delegateMap, isPatch) {
@@ -747,7 +894,7 @@
                 }
             } else if (k.charCodeAt(0) === 111 && k.charCodeAt(1) === 110) {
                 const match = SHORTHAND_EVENT_RE.exec(k);
-                if (match && opt[k] !== undefined && opt[k] !== null && opt[k] !== false) {
+                if (match) {
                     const evName = match[1].toLowerCase();
                     if (!opt.event || !hasOwn.call(opt.event, evName)) {
                         if (!shortEvents) shortEvents = {};
@@ -759,6 +906,7 @@
 
         if (opt.className !== undefined) el.setAttribute('class', normalizeClassName(opt.className));
         if (shortAttrs) applyAttrs(el, shortAttrs, isPatch);
+        if (opt.dataset) applyDataset(el, opt.dataset, isPatch);
         if (opt.attrs) applyAttrs(el, opt.attrs, isPatch);
         if (opt.style) applyStyles(el, opt.style, isPatch);
         if (shortProps) {
@@ -797,7 +945,7 @@
             const mergedEvents = shortEvents && opt.event
                 ? Object.assign({}, shortEvents, opt.event)
                 : (opt.event || shortEvents);
-            applyEvents(el, mergedEvents, isPatch);
+            applyEvents(el, mergedEvents, Boolean(isPatch && opt.event));
         }
         if (opt.delegate) applyDelegates(el, opt.delegate, isPatch);
         if (typeof opt.ref === 'function') opt.ref(el);
@@ -863,7 +1011,8 @@
          * Patch an existing DOM element's class, attrs, style, text, children, or events.
          * Unretained managed children are cleaned up on text/children replacement,
          * and newly added children fire onMount when connected to the document.
-         * Passing `event` replaces all listeners previously attached via element options.
+         * Passing `event` replaces all listeners previously attached via element options;
+         * shorthand `on*` props update or remove only their own event type.
          * @param {HTMLElement|SVGElement} el
          * @param {ElementOptions} [opt]
          * @returns {HTMLElement|SVGElement}
@@ -892,11 +1041,14 @@
         debug: false,
 
         /**
-         * @param {EventSubscribeOptions} [opt]
+         * Subscribe to an event by options object or positional args `(name, handler, ownerOrOpt?)`.
+         * @param {EventSubscribeOptions|string} [optOrName]
+         * @param {function(*, string): void} [handler]
+         * @param {Node|{ owner?: Node }} [ownerOrOpt]
          * @returns {function(): void}
          */
-        on: function(opt = {}) {
-            const safeOpt = opt || {};
+        on: function(optOrName, handler, ownerOrOpt) {
+            const safeOpt = normalizeEventArgs(optOrName, handler, ownerOrOpt);
             if (typeof safeOpt.name !== 'string' || safeOpt.name === '') {
                 throw new Error('mw.event.on needs a name');
             }
@@ -935,11 +1087,14 @@
         },
 
         /**
-         * @param {EventSubscribeOptions} [opt]
+         * Subscribe once by options object or positional args `(name, handler, ownerOrOpt?)`.
+         * @param {EventSubscribeOptions|string} [optOrName]
+         * @param {function(*, string): void} [handler]
+         * @param {Node|{ owner?: Node }} [ownerOrOpt]
          * @returns {function(): void}
          */
-        once: function(opt = {}) {
-            const safeOpt = opt || {};
+        once: function(optOrName, handler, ownerOrOpt) {
+            const safeOpt = normalizeEventArgs(optOrName, handler, ownerOrOpt);
             if (typeof safeOpt.handler !== 'function') {
                 throw new Error('mw.event.once needs a handler function');
             }
@@ -959,10 +1114,12 @@
 
         /**
          * Unsubscribe a specific handler, or all listeners for `name` when `handler` is omitted.
-         * @param {{ name: string, handler?: function(*, string): void }} [opt]
+         * Supports options object or positional args `(name, handler?)`.
+         * @param {{ name: string, handler?: function(*, string): void }|string} [optOrName]
+         * @param {function(*, string): void} [handler]
          */
-        off: function(opt = {}) {
-            const safeOpt = opt || {};
+        off: function(optOrName, handler) {
+            const safeOpt = normalizeEventArgs(optOrName, handler);
             if (typeof safeOpt.name !== 'string' || safeOpt.name === '') return;
 
             const store = getHandlerStore(safeOpt.name);
@@ -1059,6 +1216,57 @@
     const definitions = Object.create(null);
     const updateHooks = Object.create(null);
 
+    function isDirectComponentDef(val) {
+        return typeof val === 'function'
+            || (isPlainObject(val) && typeof val.create === 'function' && typeof val.name !== 'string');
+    }
+
+    function resolveComponent(nameOrDef) {
+        if (typeof nameOrDef === 'string') {
+            const factory = definitions[nameOrDef];
+            if (!factory) {
+                throw new Error('mw.component: unknown component "' + nameOrDef + '"');
+            }
+            return {
+                key: nameOrDef,
+                attrName: nameOrDef,
+                create: factory,
+                update: updateHooks[nameOrDef]
+            };
+        }
+        if (typeof nameOrDef === 'function') {
+            return {
+                key: nameOrDef,
+                attrName: nameOrDef.name || 'anonymous',
+                create: nameOrDef,
+                update: undefined
+            };
+        }
+        if (isPlainObject(nameOrDef) && typeof nameOrDef.create === 'function') {
+            return {
+                key: nameOrDef,
+                attrName: (typeof nameOrDef.name === 'string' && nameOrDef.name) ? nameOrDef.name : 'anonymous',
+                create: nameOrDef.create,
+                update: typeof nameOrDef.update === 'function' ? nameOrDef.update : undefined
+            };
+        }
+        throw new Error('mw.component: unknown component "' + nameOrDef + '"');
+    }
+
+    function instantiateComponent(def, opt) {
+        const componentOpt = Object.assign({}, opt, { name: def.attrName, parent: null });
+        const el = def.create(componentOpt);
+        if (!el || !isDomNode(el)) {
+            throw new Error('mw.component: factory "' + def.attrName + '" must return a DOM Node');
+        }
+        const meta = ensureMeta(el);
+        meta.componentKey = def.key;
+        if (el.setAttribute) {
+            el.setAttribute('data-mw-component', def.attrName);
+        }
+        return el;
+    }
+
     mw.component = {
         /**
          * Register a component factory (or `{ create, update }` definition).
@@ -1115,22 +1323,18 @@
             }
         },
 
-        create: function(opt = {}) {
-            const safeOpt = opt || {};
-            const factory = definitions[safeOpt.name];
-            if (!factory) {
-                throw new Error('mw.component: unknown component "' + safeOpt.name + '"');
+        create: function(optOrDef = {}, props) {
+            let target;
+            let safeOpt;
+            if (isDirectComponentDef(optOrDef)) {
+                target = optOrDef;
+                safeOpt = isPlainObject(props) ? props : {};
+            } else {
+                safeOpt = optOrDef || {};
+                target = safeOpt.name;
             }
-
-            const componentOpt = Object.assign({}, safeOpt, { parent: null });
-            const el = factory(componentOpt);
-            if (!el || !isDomNode(el)) {
-                throw new Error('mw.component: factory "' + safeOpt.name + '" must return a DOM Node');
-            }
-            ensureMeta(el);
-            if (el.setAttribute) {
-                el.setAttribute('data-mw-component', safeOpt.name);
-            }
+            const def = resolveComponent(target);
+            const el = instantiateComponent(def, safeOpt);
 
             if (safeOpt.parent) {
                 mw.component.mount(el, safeOpt.parent);
@@ -1246,7 +1450,7 @@
             return parent;
         },
 
-        render: function(parent, items, name, extra) {
+        render: function(parent, items, nameOrDef, extra) {
             if (!parent) return [];
 
             const list = items || [];
@@ -1268,6 +1472,8 @@
                 return [];
             }
 
+            const def = resolveComponent(nameOrDef);
+
             let itemExtra = extra;
             if (extra && (hasOwn.call(extra, 'empty') || hasOwn.call(extra, 'key') || hasOwn.call(extra, 'update'))) {
                 itemExtra = Object.assign({}, extra);
@@ -1282,7 +1488,8 @@
                 const oldMap = new Map();
                 if (prevMap) {
                     prevMap.forEach(function(node, k) {
-                        if (node && node.parentNode === parent && metaMap.has(node)) {
+                        const nodeMeta = node && metaMap.get(node);
+                        if (node && node.parentNode === parent && nodeMeta && nodeMeta.componentKey === def.key) {
                             oldMap.set(k, node);
                         }
                     });
@@ -1290,7 +1497,7 @@
 
                 const updateFn = (extra && typeof extra.update === 'function')
                     ? extra.update
-                    : updateHooks[name];
+                    : def.update;
 
                 const nextMap = new Map();
                 const keptSet = new Set();
@@ -1303,7 +1510,7 @@
                         ? keySpec(item, i)
                         : (item != null ? item[keySpec] : i);
                     const k = String(rawKey);
-                    const opt = Object.assign({}, itemExtra, { name: name, item: item, index: i, parent: null });
+                    const opt = Object.assign({}, itemExtra, { name: def.attrName, item: item, index: i, parent: null });
                     const existing = oldMap.get(k);
 
                     if (existing && !nextMap.has(k)) {
@@ -1319,7 +1526,7 @@
                         }
                         ordered.push(existing);
                     } else {
-                        const el = mw.component.create(opt);
+                        const el = instantiateComponent(def, opt);
                         if (!nextMap.has(k)) nextMap.set(k, el);
                         keptSet.add(el);
                         collectMountTargets(el, mountTargets);
@@ -1361,8 +1568,9 @@
             const mountTargets = [];
 
             for (let i = 0; i < list.length; i++) {
-                const el = mw.component.create(
-                    Object.assign({}, itemExtra, { name: name, item: list[i], index: i, parent: null })
+                const el = instantiateComponent(
+                    def,
+                    Object.assign({}, itemExtra, { item: list[i], index: i })
                 );
                 collectMountTargets(el, mountTargets);
                 frag.appendChild(el);
@@ -1378,6 +1586,39 @@
     // =========================================================================
     // 4. mw.state — Explicit reactive state box with DOM owner auto-cleanup
     // =========================================================================
+
+    let batchDepth = 0;
+    let batchFlushing = false;
+    const pendingStateUpdates = new Map();
+
+    function scheduleStateNotify(boxKey, entry) {
+        if (batchDepth > 0) {
+            const existing = pendingStateUpdates.get(boxKey);
+            if (existing) {
+                existing.force = existing.force || entry.force;
+            } else {
+                pendingStateUpdates.set(boxKey, entry);
+            }
+            return;
+        }
+        entry.flush();
+    }
+
+    function flushStateBatch() {
+        if (batchFlushing) return;
+        batchFlushing = true;
+        try {
+            while (pendingStateUpdates.size > 0) {
+                const batch = Array.from(pendingStateUpdates.values());
+                pendingStateUpdates.clear();
+                for (let i = 0; i < batch.length; i++) {
+                    batch[i].flush();
+                }
+            }
+        } finally {
+            batchFlushing = false;
+        }
+    }
 
     /**
      * Create an explicit state container that notifies subscribers on change
@@ -1411,7 +1652,14 @@
                 if (Object.is(value, nextValue)) return value;
                 const prev = value;
                 value = nextValue;
-                emitState(value, prev);
+                scheduleStateNotify(box, {
+                    prev: prev,
+                    force: false,
+                    flush: function() {
+                        if (!this.force && Object.is(value, this.prev)) return;
+                        emitState(value, this.prev);
+                    }
+                });
                 return value;
             },
 
@@ -1423,7 +1671,13 @@
             },
 
             notify: function() {
-                emitState(value, value);
+                scheduleStateNotify(box, {
+                    prev: value,
+                    force: true,
+                    flush: function() {
+                        emitState(value, this.prev);
+                    }
+                });
             },
 
             reset: function() {
@@ -1470,6 +1724,117 @@
         };
 
         return box;
+    };
+
+    /**
+     * Batch multiple state updates so subscribers are notified once at the end.
+     * @template T
+     * @param {function(): T} fn
+     * @returns {T}
+     */
+    mw.state.batch = function(fn) {
+        if (typeof fn !== 'function') {
+            throw new Error('mw.state.batch needs a callback function');
+        }
+        batchDepth++;
+        try {
+            return fn();
+        } finally {
+            batchDepth--;
+            if (batchDepth === 0) {
+                flushStateBatch();
+            }
+        }
+    };
+
+    /**
+     * Create a read-only derived state computed from one or more state boxes.
+     * Automatically cleans up dependency subscriptions when `owner` is destroyed or `dispose()` is called.
+     * @param {Object|Array<Object>} deps
+     * @param {function(...*): *} computeFn
+     * @param {Node} [owner]
+     */
+    mw.state.computed = function(deps, computeFn, owner) {
+        const depList = Array.isArray(deps) ? deps : [deps];
+        if (depList.length === 0 || !depList.every(function(d) {
+            return d && typeof d.get === 'function' && typeof d.subscribe === 'function';
+        })) {
+            throw new Error('mw.state.computed needs one or more state boxes');
+        }
+        if (typeof computeFn !== 'function') {
+            throw new Error('mw.state.computed needs a compute function');
+        }
+
+        function readDeps() {
+            const vals = new Array(depList.length);
+            for (let i = 0; i < depList.length; i++) vals[i] = depList[i].get();
+            return vals;
+        }
+
+        let lastDeps = readDeps();
+        let cached = computeFn.apply(null, lastDeps);
+        let disposed = false;
+
+        function sync(force) {
+            if (disposed) return cached;
+            const nextDeps = readDeps();
+            if (!force) {
+                let changed = false;
+                for (let i = 0; i < nextDeps.length; i++) {
+                    if (!Object.is(lastDeps[i], nextDeps[i])) {
+                        changed = true;
+                        break;
+                    }
+                }
+                if (!changed) return cached;
+            }
+            lastDeps = nextDeps;
+            cached = computeFn.apply(null, nextDeps);
+            return cached;
+        }
+
+        const inner = mw.state(cached);
+        const recompute = function() {
+            inner.set(sync(true));
+        };
+        const unsubs = depList.map(function(d) { return d.subscribe(recompute); });
+
+        let detachOwner = null;
+        function dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (let i = 0; i < unsubs.length; i++) unsubs[i]();
+            unsubs.length = 0;
+            if (detachOwner) detachOwner();
+        }
+        detachOwner = attachOwnerCleanup(owner, dispose);
+
+        return {
+            get: function() {
+                return sync(false);
+            },
+            subscribe: inner.subscribe,
+            bind: function(el, fn, opt) {
+                if (!isDomNode(el)) {
+                    throw new Error('mw.state.bind needs a DOM Node');
+                }
+                if (typeof fn !== 'function') {
+                    throw new Error('mw.state.bind needs a render callback');
+                }
+                const immediate = !opt || opt.immediate !== false;
+                if (immediate) {
+                    try {
+                        fn(sync(false), el, undefined);
+                    } catch (error) {
+                        console.error('[mw.state] error in bind:', error);
+                    }
+                }
+                return inner.subscribe(function(nextVal, prevVal) {
+                    fn(nextVal, el, prevVal);
+                }, el);
+            },
+            dispose: dispose
+        };
     };
 
     // =========================================================================
@@ -1681,20 +2046,29 @@
             }
             if (method === 'count' && typeof adapter.select === 'function') {
                 return async function(opt) {
-                    const selectOpt = opt && opt.query
-                        ? Object.assign({}, opt, { query: { where: opt.query.where } })
+                    const q = opt && opt.query;
+                    const selectOpt = q
+                        ? Object.assign({}, opt, { query: q.where !== undefined ? { where: q.where } : undefined })
                         : opt;
                     const rows = await adapter.select(selectOpt);
-                    return Array.isArray(rows) ? rows.length : 0;
+                    if (!Array.isArray(rows)) return 0;
+                    return q && q.where !== undefined ? applyQuery(rows, { where: q.where }).length : rows.length;
                 };
             }
             if (method === 'paginate' && typeof adapter.select === 'function') {
                 return async function(opt) {
-                    const selectOpt = opt && opt.query
-                        ? Object.assign({}, opt, { query: { where: opt.query.where, sort: opt.query.sort } })
-                        : opt;
+                    const q = opt && opt.query;
+                    let selectOpt = opt;
+                    if (q) {
+                        const subQuery = {};
+                        if (q.where !== undefined) subQuery.where = q.where;
+                        if (q.sort !== undefined) subQuery.sort = q.sort;
+                        selectOpt = Object.assign({}, opt, {
+                            query: Object.keys(subQuery).length > 0 ? subQuery : undefined
+                        });
+                    }
                     const rows = await adapter.select(selectOpt);
-                    return paginateRows(Array.isArray(rows) ? rows : [], opt && opt.query);
+                    return paginateRows(Array.isArray(rows) ? rows : [], q);
                 };
             }
             if (method === 'insertMany' && typeof adapter.insert === 'function') {
@@ -1978,6 +2352,58 @@
 
         clear: function(opt = {}) {
             return runDataAction('clear', opt, true);
+        },
+
+        /**
+         * Create a key-scoped collection handle for concise CRUD and change subscriptions.
+         * @param {string} key
+         */
+        collection: function(key) {
+            if (typeof key !== 'string' || key === '') {
+                throw new Error('mw.data.collection: "key" must be a non-empty string');
+            }
+            return {
+                key: key,
+                use: function(adapter) {
+                    return mw.data.use(key, adapter);
+                },
+                select: function(optOrId) {
+                    if (typeof optOrId === 'string' || typeof optOrId === 'number') {
+                        return mw.data.select({ key: key, id: optOrId });
+                    }
+                    return mw.data.select(toQueryOpt(key, optOrId));
+                },
+                count: function(queryOrOpt) {
+                    return mw.data.count(toQueryOpt(key, queryOrOpt));
+                },
+                paginate: function(queryOrOpt) {
+                    return mw.data.paginate(toQueryOpt(key, queryOrOpt));
+                },
+                insert: function(data, opt) {
+                    return mw.data.insert(Object.assign({}, opt, { key: key, data: data }));
+                },
+                insertMany: function(items, opt) {
+                    return mw.data.insertMany(Object.assign({}, opt, { key: key, data: items }));
+                },
+                update: function(id, data, opt) {
+                    return mw.data.update(Object.assign({}, opt, { key: key, id: id, data: data }));
+                },
+                updateMany: function(items, opt) {
+                    return mw.data.updateMany(Object.assign({}, opt, { key: key, items: items }));
+                },
+                delete: function(id, opt) {
+                    return mw.data.delete(Object.assign({}, opt, { key: key, id: id }));
+                },
+                deleteMany: function(ids, opt) {
+                    return mw.data.deleteMany(Object.assign({}, opt, { key: key, ids: ids }));
+                },
+                clear: function(opt) {
+                    return mw.data.clear(Object.assign({}, opt, { key: key }));
+                },
+                onChange: function(handler, ownerOrOpt) {
+                    return mw.event.on('data:' + key, handler, ownerOrOpt);
+                }
+            };
         }
     };
 

@@ -37,11 +37,12 @@ export interface ElementOptions {
     namespace?: string;
     className?: ClassNameInput;
     attrs?: Record<string, string | number | boolean | null | undefined>;
+    dataset?: Record<string, string | number | boolean | null | undefined>;
     style?: Record<string, string | number | null | undefined | false>;
     props?: Record<string, unknown>;
     text?: string | number | boolean | null;
     value?: string | number | null;
-    event?: Record<string, EventHandlerSpec>;
+    event?: Record<string, EventHandlerSpec | null | false | undefined>;
     delegate?: Record<string, DelegateHandlerSpec | null | undefined | false>;
     children?: ElementChild[];
     ref?: (el: HTMLElement | SVGElement) => void;
@@ -65,6 +66,16 @@ export interface ElementOptions {
     required?: boolean | null;
     readonly?: boolean | null;
     hidden?: boolean | null;
+    autofocus?: boolean | null;
+    draggable?: boolean | string | null;
+    tabindex?: string | number | null;
+    maxlength?: string | number | null;
+    minlength?: string | number | null;
+    pattern?: string | null;
+    accept?: string | null;
+    download?: string | boolean | null;
+    width?: string | number | null;
+    height?: string | number | null;
     min?: string | number | null;
     max?: string | number | null;
     step?: string | number | null;
@@ -78,7 +89,7 @@ export interface ElementOptions {
     multiple?: boolean;
     indeterminate?: boolean;
     // Shorthand event handlers (e.g. onClick, onInput, onChange, onSubmit)
-    [key: `on${Capitalize<string>}`]: EventHandlerSpec | undefined;
+    [key: `on${Capitalize<string>}`]: EventHandlerSpec | null | false | undefined;
 }
 
 export interface EventSubscribeOptions<T = unknown> {
@@ -170,8 +181,25 @@ export type ComponentFactory<P extends Record<string, unknown> = Record<string, 
 ) => HTMLElement | SVGElement;
 
 export interface ComponentDefinition<P extends Record<string, unknown> = Record<string, unknown>> {
+    name?: string;
     create: ComponentFactory<P>;
     update?: (el: HTMLElement | SVGElement, opt: P & { name: string; parent: null }) => void;
+}
+
+export type ComponentRef<P extends Record<string, unknown> = Record<string, unknown>> =
+    | string
+    | ComponentFactory<P>
+    | ComponentDefinition<P>;
+
+export interface ReadonlyStateBox<T> {
+    get(): T;
+    subscribe(fn: (value: T, prevValue: T) => void, owner?: Node): () => void;
+    bind<E extends Node>(
+        el: E,
+        fn: (value: T, el: E, prevValue: T | undefined) => void,
+        opt?: { immediate?: boolean }
+    ): () => void;
+    dispose(): void;
 }
 
 export interface StateBox<T> {
@@ -188,18 +216,50 @@ export interface StateBox<T> {
     ): () => void;
 }
 
+export type StateDependency<T = unknown> = Pick<StateBox<T>, 'get' | 'subscribe'>;
+
+export interface MwStateModule {
+    <T>(initialValue: T): StateBox<T>;
+    batch<T>(fn: () => T): T;
+    computed<D, R>(dep: StateDependency<D>, computeFn: (val: D) => R, owner?: Node): ReadonlyStateBox<R>;
+    computed<Deps extends readonly StateDependency<any>[], R>(
+        deps: [...Deps],
+        computeFn: (
+            ...vals: { [K in keyof Deps]: Deps[K] extends StateDependency<infer V> ? V : never }
+        ) => R,
+        owner?: Node
+    ): ReadonlyStateBox<R>;
+}
+
 export interface MwElementModule {
+    create<K extends keyof HTMLElementTagNameMap>(opt: ElementOptions & { tagName: K }): HTMLElementTagNameMap[K];
+    create<K extends keyof SVGElementTagNameMap>(opt: ElementOptions & { tagName: K }): SVGElementTagNameMap[K];
     create(opt?: ElementOptions): HTMLElement | SVGElement;
-    h(tagName: string, ...children: ElementChild[]): HTMLElement | SVGElement;
+    h<K extends keyof HTMLElementTagNameMap>(tagName: K, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): HTMLElementTagNameMap[K];
+    h<K extends keyof HTMLElementTagNameMap>(tagName: K, ...children: ElementChild[]): HTMLElementTagNameMap[K];
+    h<K extends keyof SVGElementTagNameMap>(tagName: K, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): SVGElementTagNameMap[K];
+    h<K extends keyof SVGElementTagNameMap>(tagName: K, ...children: ElementChild[]): SVGElementTagNameMap[K];
     h(tagName: string, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): HTMLElement | SVGElement;
+    h(tagName: string, ...children: ElementChild[]): HTMLElement | SVGElement;
     patch<T extends HTMLElement | SVGElement>(el: T, opt?: ElementOptions | null): T;
 }
 
 export interface MwEventModule {
     debug: boolean;
     on<T = unknown>(opt: EventSubscribeOptions<T>): () => void;
+    on<T = unknown>(
+        name: string,
+        handler: (payload: T, eventName: string) => void,
+        ownerOrOpt?: Node | { owner?: Node }
+    ): () => void;
     once<T = unknown>(opt: EventSubscribeOptions<T>): () => void;
+    once<T = unknown>(
+        name: string,
+        handler: (payload: T, eventName: string) => void,
+        ownerOrOpt?: Node | { owner?: Node }
+    ): () => void;
     off<T = unknown>(opt: EventUnsubscribeOptions<T>): void;
+    off<T = unknown>(name: string, handler?: (payload: T, eventName: string) => void): void;
     emit<T = unknown>(name: string, data?: T): void;
     reset(): void;
 }
@@ -212,7 +272,11 @@ export interface MwComponentModule {
     get(name: string): ComponentFactory | undefined;
     undefine(name: string): void;
     reset(): void;
-    create(opt: { name: string; parent?: Node | null; [key: string]: unknown }): HTMLElement | SVGElement;
+    create(opt: { name: ComponentRef; parent?: Node | null; [key: string]: unknown }): HTMLElement | SVGElement;
+    create<P extends Record<string, unknown> = Record<string, unknown>>(
+        factoryOrDef: ComponentFactory<P> | ComponentDefinition<P>,
+        props?: P & { parent?: Node | null }
+    ): HTMLElement | SVGElement;
     onMount<T extends Node>(el: T, fn: (el: T) => void): T;
     onDestroy<T extends Node>(el: T, fn: (el: T) => void): T;
     mount<T extends Node>(target: T, parent: Node): T;
@@ -223,7 +287,7 @@ export interface MwComponentModule {
     render<Item = unknown>(
         parent: Node,
         items: Item[],
-        name: string,
+        nameOrDef: ComponentRef<{ item: Item; index: number; [key: string]: unknown }>,
         extra?: {
             empty?: ElementChild | (() => ElementChild);
             key?: string | ((item: Item, index: number) => string | number);
@@ -247,6 +311,32 @@ export interface MwDataBindModule {
     reset(root: HTMLElement, opt?: { binder?: DataBinder; [key: string]: unknown }): HTMLElement;
 }
 
+export interface DataChangeEvent<T = unknown> {
+    action: 'insert' | 'insertMany' | 'update' | 'updateMany' | 'delete' | 'deleteMany' | 'clear';
+    key: string;
+    row: DataRow<T> | Array<DataRow<T>> | null;
+}
+
+export interface DataCollection<T = unknown> {
+    readonly key: string;
+    use(adapter: DataAdapter | null): void;
+    select(id: string | number): Promise<DataRow<T> | null>;
+    select(queryOrOpt?: QueryOptions<T> | Omit<DataOptions<T>, 'key'>): Promise<Array<DataRow<T>>>;
+    count(queryOrOpt?: QueryOptions<T> | Omit<DataOptions<T>, 'key'>): Promise<number>;
+    paginate(queryOrOpt?: QueryOptions<T> | Omit<DataOptions<T>, 'key'>): Promise<PaginateResult<T>>;
+    insert(data: T, opt?: { silent?: boolean }): Promise<DataRow<T>>;
+    insertMany(items: T[], opt?: { silent?: boolean }): Promise<Array<DataRow<T>>>;
+    update(id: string | number, data: Partial<T>, opt?: { replace?: boolean; silent?: boolean }): Promise<DataRow<T> | null>;
+    updateMany(items: Array<BatchUpdateItem<T>>, opt?: { replace?: boolean; silent?: boolean }): Promise<Array<DataRow<T>>>;
+    delete(id: string | number, opt?: { silent?: boolean }): Promise<DataRow<T> | null>;
+    deleteMany(ids: Array<string | number>, opt?: { silent?: boolean }): Promise<Array<DataRow<T>>>;
+    clear(opt?: { silent?: boolean }): Promise<boolean>;
+    onChange(
+        handler: (payload: DataChangeEvent<T>, eventName: string) => void,
+        ownerOrOpt?: Node | { owner?: Node }
+    ): () => void;
+}
+
 export interface MwDataModule {
     configure(opt?: DataConfig): void;
     getConfig(): Required<DataConfig>;
@@ -255,6 +345,7 @@ export interface MwDataModule {
     intercept(fn: DataInterceptor): () => void;
     clearInterceptors(): void;
     bind: MwDataBindModule;
+    collection<T = unknown>(key: string): DataCollection<T>;
     select<T = unknown, R = unknown>(opt: DataOptions<R>): Promise<T>;
     count<R = unknown>(opt: DataOptions<R>): Promise<number>;
     paginate<T = unknown>(opt: DataOptions<T>): Promise<PaginateResult<T>>;
@@ -272,7 +363,7 @@ export interface MwLibrary {
     element: MwElementModule;
     event: MwEventModule;
     component: MwComponentModule;
-    state<T>(initialValue: T): StateBox<T>;
+    state: MwStateModule;
     data: MwDataModule;
     createInstance(): MwLibrary;
 }
@@ -282,7 +373,7 @@ export declare const element: MwElementModule;
 export declare const h: MwElementModule['h'];
 export declare const event: MwEventModule;
 export declare const component: MwComponentModule;
-export declare const state: <T>(initialValue: T) => StateBox<T>;
+export declare const state: MwStateModule;
 export declare const data: MwDataModule;
 export declare const createInstance: () => MwLibrary;
 declare const mw: MwLibrary;

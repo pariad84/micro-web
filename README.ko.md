@@ -3,29 +3,29 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~8.8%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~10.3%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~8.8 KB min+gzip` / `7.8 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
+빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~10.3 KB min+gzip` / `9.2 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
 **[Todo 라이브 데모](https://pariad84.github.io/micro-web/examples/todo.html)** · **[웹그리드 라이브 데모](https://pariad84.github.io/micro-web/examples/grid.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
-| `mw.js` (원본 + JSDoc) | 77.9 KB |
-| `mw.min.js` (minify) | 27.1 KB |
-| `mw.min.js` (**gzip**) | **8.8 KB** |
-| `mw.min.js` (**brotli**) | **7.8 KB** |
+| `mw.js` (원본 + JSDoc) | 92.9 KB |
+| `mw.min.js` (minify) | 31.6 KB |
+| `mw.min.js` (**gzip**) | **10.3 KB** |
+| `mw.min.js` (**brotli**) | **9.2 KB** |
 
 ## 핵심 모듈 5가지
 
 단일 파일 안에 실무 웹 앱에 자주 필요한 5가지 기능을 담았습니다.
 
-- **`mw.element`** — HTML/SVG 요소 생성·갱신 (`create`, `h`, `patch`), 이벤트 위임(`delegate`), 기본 XSS 차단 내장
+- **`mw.element`** — HTML/SVG 요소 생성·갱신 (`create`, `h`, `patch`), `dataset` 단축 옵션, 이벤트 위임(`delegate`), 기본 XSS 차단 내장
 - **`mw.event`** — 컴포넌트 간 이벤트 버스 (`on`, `once`, `off`, `emit`). `data:*` 와일드카드 및 DOM 삭제 시 자동 구독 해제
-- **`mw.component`** — 재사용 컴포넌트 등록(`create`/`update`), `onMount`/`onDestroy` 생명주기, Keyed 리스트 재사용(`render`)
-- **`mw.state`** — 마법 없는 명시적 상태 컨테이너 (`get`, `set`, `update`, `bind`). DOM `destroy` 시 자동 정리
-- **`mw.data`** — 통일된 비동기 CRUD (`select`, `count`, `paginate`, `insert`/`insertMany`, `update`/`updateMany`, `delete`/`deleteMany`, `clear`), 키별 저장소 교체(`use`), 요청 훅(`intercept`), 폼 바인딩(`data.bind`)
+- **`mw.component`** — 재사용 컴포넌트(이름 등록 또는 함수·객체 직접 전달), `onMount`/`onDestroy` 생명주기, Keyed 리스트 재사용(`render`)
+- **`mw.state`** — 마법 없는 명시적 상태 (`get`, `set`, `update`, `bind`), 파생 `computed`, `batch` 일괄 갱신. DOM `destroy` 시 자동 정리
+- **`mw.data`** — 통일된 비동기 CRUD (`select`, `count`, `paginate`, `insert`/`insertMany`, `update`/`updateMany`, `delete`/`deleteMany`, `clear`), 키 고정 `collection(key)`, 저장소 교체(`use`), 요청 훅(`intercept`), 폼 바인딩(`data.bind`)
 
 ---
 
@@ -88,31 +88,48 @@ const app = createInstance();
 
 ### 폼 값 읽고·채우고·초기화하기 (`mw.data.bind`)
 
-`checkbox`, `radio`, `select`, `file`, `[data-mw-bind]` 요소를 한 번에 처리하며, 중첩된 자식 컴포넌트 내부 입력창은 건드리지 않습니다.
+단일 체크박스(`boolean`)와 같은 `name`의 멀티 체크박스 그룹(`string[]`), `radio`, `select`, `file`, `[data-mw-bind]` 요소를 한 번에 처리하며, 중첩된 자식 컴포넌트 내부 입력창은 건드리지 않습니다.
 
 ```js
 const form = h('form',
   h('input', { name: 'title', type: 'text' }),
-  h('input', { name: 'done', type: 'checkbox' })
+  h('input', { name: 'done', type: 'checkbox' }),
+  h('input', { name: 'tags', type: 'checkbox', value: 'ui' }),
+  h('input', { name: 'tags', type: 'checkbox', value: 'crud' })
 );
 
-mw.data.bind.set(form, { title: '문서 작성', done: true });
-const values = mw.data.bind.get(form); // { title: '문서 작성', done: true }
+mw.data.bind.set(form, { title: '문서 작성', done: true, tags: ['ui'] });
+const values = mw.data.bind.get(form); // { title: '문서 작성', done: true, tags: ['ui'] }
 mw.data.bind.reset(form);              // 입력값 초기화
 ```
 
-### 명시적 상태 바인딩 (`mw.state`)
+### 명시적 상태·파생 상태·배치 갱신 (`mw.state`)
 
-Virtual DOM이나 Proxy 마법 없이 하나의 UI 상태를 여러 DOM 요소에 동시에 동기화하며, DOM이 `destroy()`되면 구독이 자동 해제됩니다.
+Virtual DOM이나 Proxy 마법 없이 UI 상태와 파생(`computed`) 상태를 여러 DOM 요소에 동기화하며, DOM이 `destroy()`되면 구독이 자동 해제됩니다.
 
 ```js
 const selected = mw.state(new Set());
+const pageRows = mw.state([]);
+const summary = mw.state.computed([selected, pageRows], (ids, rows) => `${ids.size} / ${rows.length} 선택`);
 
-selected.bind(deleteBtn, (ids, el) =>
-  mw.element.patch(el, { disabled: ids.size === 0, text: `선택 삭제 (${ids.size})` })
-);
+summary.bind(badge, (text, el) => mw.element.patch(el, { text }));
 
-selected.set(new Set([1, 2])); // 연결된 모든 DOM 요소가 동시에 갱신
+mw.state.batch(() => {
+  selected.set(new Set([1, 2]));
+  pageRows.set([{ id: 1 }, { id: 2 }, { id: 3 }]);
+}); // summary 구독자에게 "2 / 3 선택"으로 1회만 알림
+```
+
+### 키 고정 컬렉션 핸들 (`mw.data.collection`)
+
+리소스 키를 한 번만 지정해 CRUD와 변경 구독을 간결하게 작성할 수 있습니다.
+
+```js
+const todos = mw.data.collection('todos');
+
+todos.onChange(refresh, list);
+await todos.insert({ title: '문서 정리', done: false });
+const page = await todos.paginate({ where: { done: false }, sort: '-id', page: 1, pageSize: 10 });
 ```
 
 ### 저장소 교체(`use`) vs 요청 전/후 훅(`intercept`)
@@ -145,34 +162,37 @@ mw.data.use('users', {
 ### 1. `mw.element`
 - `element.create(opt)` — 옵션 객체로 HTML/SVG 요소 생성
 - `element.h(tagName, [opt], ...children)` — 중첩 요소를 짧게 작성하는 단축 헬퍼
-- `element.patch(el, opt)` — 기존 요소의 속성·스타일·텍스트·자식·이벤트를 갱신(새 `children`에 재사용된 기존 노드의 리스너와 상태는 유지하고, 빠진 노드만 자동 정리)
+- `element.patch(el, opt)` — 기존 요소의 속성·스타일·텍스트·자식·이벤트를 갱신(새 `children`에 재사용된 기존 노드의 리스너와 상태는 유지하고, 빠진 노드만 자동 정리). 단축 `on*` 이벤트는 해당 이벤트 타입만 부분 갱신·제거(`null`/`false`/`undefined`)하고, 명시적 `event` 객체 전달 시 옵션으로 붙은 모든 리스너를 교체합니다.
 
-> **팁 (단축 옵션 vs `attrs`/`props`)**: 자주 쓰는 속성(`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `colspan`, `rowspan`), 프로퍼티(`checked`, `multiple`, `indeterminate`), 조건부 `className`(문자열·배열·`{ active: true }` 객체), `on*` 이벤트(`onClick`, `onInput`, `onSubmit`), 이벤트 위임(`delegate: { 'click button.del': (e, target) => ... }`)을 옵션 최상위에 바로 적을 수 있습니다. 커스텀 속성이나 명시적 덮어쓰기에는 `attrs` / `props` / `event`를 사용하세요.
+> **팁 (단축 옵션 vs `attrs`/`props`)**: 자주 쓰는 속성(`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `tabindex`, `maxlength`, `pattern`, `autofocus`, `colspan`, `rowspan` 등), `dataset`(`{ delId: 1 }` → `data-del-id="1"`), 프로퍼티(`checked`, `multiple`, `indeterminate`), 조건부 `className`(문자열·배열·`{ active: true }` 객체), `on*` 이벤트(`onClick`, `onInput`, `onSubmit`), 이벤트 위임(`delegate: { 'click button.del': (e, target) => ... }`)을 옵션 최상위에 바로 적을 수 있습니다. 커스텀 속성이나 명시적 덮어쓰기에는 `attrs` / `props` / `event`를 사용하세요.
 
 ### 2. `mw.event`
-- `event.on({ name, handler, owner? })` / `event.once(...)` — 이벤트 구독(`'data:*'`, `'*'` 와일드카드 지원). `owner`에 DOM 노드를 넘기면 해당 노드가 제거될 때 자동 구독 해제
-- `event.off({ name, handler? })` — 특정 핸들러 해제(`handler` 생략 시 해당 이벤트의 모든 리스너 해제)
+- `event.on(name, handler, owner?)` / `event.on({ name, handler, owner? })` / `event.once(...)` — 이벤트 구독(`'data:*'`, `'*'` 와일드카드 지원). `owner`에 DOM 노드를 넘기면 해당 노드가 제거될 때 자동 구독 해제
+- `event.off(name, handler?)` / `event.off({ name, handler? })` — 특정 핸들러 해제(`handler` 생략 시 해당 이벤트의 모든 리스너 해제)
 - `event.emit(name, payload?)` — 등록 순서대로 리스너 호출(한 리스너에서 오류가 나도 나머지는 계속 실행)
 - `event.reset()` — 전체 구독 초기화. `event.debug = true`로 콘솔 로깅 활성화
 
 ### 3. `mw.component`
 - `component.define(name, factory | { create, update })` / `get(name)` / `undefine(name)` / `reset()`
-- `component.create({ name, parent?, ...props })`
+- `component.create({ name, parent?, ...props })` / `component.create(factoryOrDef, props?)`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)` *(`{ key, update, empty }` 옵션으로 Keyed DOM 재사용 및 빈 상태 지원)*
+- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, nameOrDef, extra?)` *(등록 이름 또는 함수·`{ name?, create, update }` 정의 객체 직접 전달 지원; `{ key, update, empty }` 옵션으로 Keyed DOM 재사용 및 빈 상태 지원)*
 
 > **주의**: 관리되는 DOM 노드는 네이티브 `el.remove()` 대신 `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, 또는 `mw.element.patch()`로 제거해야 `onDestroy` 훅과 `owner` 구독이 누수 없이 정리됩니다.
 
 ### 4. `mw.state`
 - `const box = mw.state(initialValue)` — `{ get, set, update, notify, reset, subscribe(fn, owner?), bind(el, fn, opt?) }` 반환. `Object.is` 중복 제거 및 `owner`/`el` 파괴 시 자동 해제.
+- `mw.state.computed(dep | deps, fn, owner?)` — 글리치 없는 읽기 전용 파생 상태(`get`, `subscribe`, `bind`, `dispose`). `owner` 파괴 시 의존성 구독 자동 정리.
+- `mw.state.batch(fn)` — 여러 상태 변경을 묶어 블록 종료 시 구독자에게 1회만 알림.
 
 ### 5. `mw.data`
 - `data.configure({ storagePrefix })` / `getConfig()` — `localStorage` 키 접두사 설정(기본 `'mw:'`)
 - `data.use(adapter)` / `data.use(key, adapter)` — 전역 또는 특정 키의 데이터 어댑터 교체
 - `data.intercept(async (ctx, next) => ...)` / `clearInterceptors()` — CRUD 요청 전/후 훅 등록·초기화
+- `data.collection(key)` — 키 고정 CRUD 핸들(`select`, `count`, `paginate`, `insert`, `insertMany`, `update`, `updateMany`, `delete`, `deleteMany`, `clear`, `use`, `onChange`)
 - `data.select / count / paginate / insert / insertMany / update / updateMany / delete / deleteMany / clear` — 비동기 CRUD. `paginate`는 1회 조회로 `{ rows, total, page, pageSize, totalPages }`를 반환하고, 배치 메서드는 1회 저장·1회 이벤트 발행으로 처리합니다.
-- `data.bind.get(root, { coerce? })` / `set(root, values)` / `reset(root)` / `use(binder)` — 폼 및 `[data-mw-bind]` 바인딩(`{ coerce: true }` 전달 시 숫자 입력값 자동 `Number` 변환)
+- `data.bind.get(root, { coerce? })` / `set(root, values)` / `reset(root)` / `use(binder)` — 폼 및 `[data-mw-bind]` 바인딩(`{ coerce: true }`로 숫자 입력값 변환, 동일 `name` 멀티 체크박스 그룹 배열 바인딩 지원)
 
 ---
 

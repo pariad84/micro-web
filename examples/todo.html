@@ -32,27 +32,24 @@
     const { h } = mw.element;
 
     mw.data.configure({ storagePrefix: 'mw-demo:' });
+    const todos = mw.data.collection('todos');
 
-    mw.component.define('todo-row', ({ item }) => {
+    const TodoRow = ({ item }) => {
       const done = Boolean(item.data.done);
       return h('li', { className: [done && 'done'] },
         h('input', {
           type: 'checkbox',
           checked: done,
-          onChange: (e) => mw.data.update({
-            key: 'todos',
-            id: item.id,
-            data: { done: e.target.checked }
-          })
+          onChange: (e) => todos.update(item.id, { done: e.target.checked })
         }),
         h('span', item.data.title),
         h('em', { className: 'badge' }, item.data.priority || 'normal'),
         h('button', {
           className: 'danger',
-          onClick: () => mw.data.delete({ key: 'todos', id: item.id })
+          onClick: () => todos.delete(item.id)
         }, 'Delete')
       );
-    });
+    };
 
     const form = h('form', {
       onSubmit: async (e) => {
@@ -60,9 +57,10 @@
         const values = mw.data.bind.get(form);
         const title = (values.title || '').trim();
         if (!title) return;
-        await mw.data.insert({
-          key: 'todos',
-          data: { title, priority: values.priority || 'normal', done: false }
+        await todos.insert({
+          title,
+          priority: values.priority || 'normal',
+          done: false
         });
         mw.data.bind.reset(form);
       }
@@ -81,13 +79,13 @@
 
     const root = h('main',
       h('h1', 'micro-web Todo Demo'),
-      h('p', { className: 'sub' }, 'Zero-dependency CRUD with mw.element.h, mw.component, mw.event, and mw.data'),
+      h('p', { className: 'sub' }, 'Zero-dependency CRUD with mw.element.h, mw.component, mw.event, and mw.data.collection'),
       form,
       h('div', { className: 'toolbar' },
         counter,
         h('button', {
           className: 'secondary',
-          onClick: () => mw.data.clear({ key: 'todos' })
+          onClick: () => todos.clear()
         }, 'Clear All')
       ),
       list
@@ -95,16 +93,16 @@
 
     async function refresh() {
       const [rows, total] = await Promise.all([
-        mw.data.select({ key: 'todos', query: { sort: '-id' } }),
-        mw.data.count({ key: 'todos' })
+        todos.select({ sort: '-id' }),
+        todos.count()
       ]);
       mw.element.patch(counter, { text: total + ' items' });
-      mw.component.render(list, rows, 'todo-row', {
+      mw.component.render(list, rows, TodoRow, {
         empty: () => h('li', { className: 'empty' }, 'No tasks yet — add one above!')
       });
     }
 
-    mw.event.on({ name: 'data:todos', handler: refresh, owner: root });
+    todos.onChange(refresh, root);
     mw.component.mount(root, document.getElementById('app'));
     refresh();
   </script>
