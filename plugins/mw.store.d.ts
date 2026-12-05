@@ -1,4 +1,4 @@
-import type { MwLibrary } from './mw';
+import type { MwLibrary } from '../mw';
 
 export type FlatRecord<T extends Record<string, unknown> = Record<string, unknown>> = T & {
     id: number | string;

@@ -22,10 +22,7 @@
     "mw.min.js",
     "mw.mjs",
     "mw.d.ts",
-    "mw.store.js",
-    "mw.store.min.js",
-    "mw.store.mjs",
-    "mw.store.d.ts",
+    "plugins",
     "README.md",
     "README.ko.md",
     "CHANGELOG.md",
@@ -47,12 +44,12 @@
     },
     "./store": {
       "import": {
-        "types": "./mw.store.d.ts",
-        "default": "./mw.store.mjs"
+        "types": "./plugins/mw.store.d.ts",
+        "default": "./plugins/mw.store.mjs"
       },
       "require": {
-        "types": "./mw.store.d.ts",
-        "default": "./mw.store.js"
+        "types": "./plugins/mw.store.d.ts",
+        "default": "./plugins/mw.store.js"
       }
     }
   },

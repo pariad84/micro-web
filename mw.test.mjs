@@ -185,7 +185,7 @@ globalThis.document = {
 globalThis.localStorage = new MockStorage();
 
 const { default: mw, element, h, svg, component, event, data, use, createInstance, version } = await import('./mw.mjs');
-const { default: storePlugin } = await import('./mw.store.mjs');
+const { default: storePlugin } = await import('./plugins/mw.store.mjs');
 
 // =========================================================================
 // Test Suites
@@ -229,7 +229,7 @@ describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         sandbox.window = sandbox;
         sandbox.globalThis = sandbox;
         vm.runInNewContext(readFileSync(new URL('./mw.js', import.meta.url), 'utf8'), sandbox);
-        vm.runInNewContext(readFileSync(new URL('./mw.store.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./plugins/mw.store.js', import.meta.url), 'utf8'), sandbox);
 
         assert.equal(typeof sandbox.mw.store, 'function');
         assert.equal(typeof sandbox.mw.store.configure, 'function');

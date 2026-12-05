@@ -8,7 +8,7 @@
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
-| `mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.3 KB | 5.8 KB | **2.4 KB** | **2.1 KB** |
 
 ## 설계 원칙
 
@@ -92,7 +92,7 @@
 
 ### 선택 확장팩: `mw.store`
 
-브라우저에서는 `mw.min.js` 뒤에 `mw.store.min.js`를 추가하면 `mw.store`가 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
+브라우저에서는 `mw.min.js` 뒤에 `plugins/mw.store.min.js`를 추가하면 `mw.store`가 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
@@ -144,7 +144,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | 최상위 | `use({ plugin, options? })` | 현재 인스턴스에 확장 플러그인 등록 |
 | | `createInstance()` | 완전히 격리된 독립 `mw` 인스턴스 생성 |
 
-### 선택 확장팩 — `mw.store.js` (8개)
+### 선택 확장팩 — `plugins/mw.store.js` (8개)
 
 | 메소드 | 목적 |
 | --- | --- |
@@ -202,7 +202,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 ## 빌드 및 테스트
 
 ```bash
-npm run build   # mw.min.js 및 mw.store.min.js 생성 + 번들 크기 출력
+npm run build   # mw.min.js 및 plugins/mw.store.min.js 생성 + 번들 크기 출력
 npm test        # Node 내장 테스트 실행 (Node >= 18)
 ```
 

@@ -7,7 +7,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / *
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
-| `mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
+| `plugins/mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.3 KB | 5.8 KB | **2.4 KB** | **2.1 KB** |
 
 ## Design Principles
 
@@ -91,7 +91,7 @@ Drop a single `<script>` tag — no bundler or server required:
 
 ### Optional Extension: `mw.store`
 
-Load `mw.store.min.js` after `mw.min.js` in the browser (auto-registers `mw.store`), or register it via `mw.use()` in ESM/CJS:
+Load `plugins/mw.store.min.js` after `mw.min.js` in the browser (auto-registers `mw.store`), or register it via `mw.use()` in ESM/CJS:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
@@ -143,7 +143,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | Top-level | `use({ plugin, options? })` | Attach an extension plugin to the current instance |
 | | `createInstance()` | Create a fully isolated `mw` instance |
 
-### Optional Extension — `mw.store.js` (8 methods)
+### Optional Extension — `plugins/mw.store.js` (8 methods)
 
 | Method | Purpose |
 | --- | --- |
@@ -201,7 +201,7 @@ Open directly in a browser — zero build step:
 ## Build & Test
 
 ```bash
-npm run build   # Builds mw.min.js and mw.store.min.js and prints bundle sizes
+npm run build   # Builds mw.min.js and plugins/mw.store.min.js and prints bundle sizes
 npm test        # Runs unit tests via node --test (Node >= 18)
 ```
 

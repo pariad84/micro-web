@@ -13,7 +13,7 @@ Clean-slate redesign focused on radical simplicity, modular separation, and 100%
   - **`mw.event` (`on`, `off`, `emit`)**: Pub/sub bus with trailing wildcards (`store:*`, `*`), registration-order execution, and automatic DOM `owner` cleanup.
   - **`mw.data` (`get`, `set`, `reset`)**: Pure DOM ↔ data binding promoted directly to `mw.data` for forms and `[data-mw-bind]` containers (single/multi checkbox, radio, select-multiple, file, numeric `coerce`).
   - **`mw.use({ plugin, options? })`**: Lightweight extension hook for per-instance plugins.
-- **Optional Store Extension (`mw.store.js` — 2.4 KB gzip / 2.1 KB brotli)**:
+- **Optional Store Extension (`plugins/mw.store.js` — 2.4 KB gzip / 2.1 KB brotli)**:
   - **`mw.store({ key })`**: Flat-object records (`{ id, ... }`), single-or-batch `get`/`add`/`set`/`remove`/`clear`/`on` with filtering, sorting, pagination, corrupt JSON backup, prototype-pollution protection, and in-memory fallback (`micro-web/store` subpath export + auto-registration in browser).
 - **Examples**:
   - Added `examples/quote.html` (core-only quote calculator), `examples/dashboard.html` (core-only 500-row grid & live SVG dashboard), and `examples/issues.html` (core + `mw.store` persistent issue tracker).
