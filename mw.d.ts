@@ -31,7 +31,7 @@ export interface ElementProps {
     style?: Record<string, string | number | null | undefined | false>;
     text?: string | number | boolean | null;
     value?: string | number | null;
-    children?: ElementChild[];
+    children?: ElementChild;
     delegate?: Record<string, DelegateHandlerSpec | null | false | undefined>;
     ref?: (el: HTMLElement | SVGElement) => void;
     checked?: boolean;
@@ -42,50 +42,70 @@ export interface ElementProps {
     [attr: string]: unknown;
 }
 
+export type ElementSpec<Tag extends string = string> = ElementProps & {
+    tag: Tag;
+};
+
 export interface MwElementModule {
-    h<K extends keyof HTMLElementTagNameMap>(tag: K, props: ElementProps, ...children: ElementChild[]): HTMLElementTagNameMap[K];
-    h<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: ElementChild[]): HTMLElementTagNameMap[K];
-    h<K extends keyof SVGElementTagNameMap>(tag: K, props: ElementProps, ...children: ElementChild[]): SVGElementTagNameMap[K];
-    h<K extends keyof SVGElementTagNameMap>(tag: K, ...children: ElementChild[]): SVGElementTagNameMap[K];
-    h(tag: string, props: ElementProps, ...children: ElementChild[]): HTMLElement | SVGElement;
-    h(tag: string, ...children: ElementChild[]): HTMLElement | SVGElement;
+    h<K extends keyof HTMLElementTagNameMap>(spec: ElementSpec<K>): HTMLElementTagNameMap[K];
+    h<K extends keyof SVGElementTagNameMap>(spec: ElementSpec<K>): SVGElementTagNameMap[K];
+    h(spec: ElementSpec): HTMLElement | SVGElement;
 
-    svg<K extends keyof SVGElementTagNameMap>(tag: K, props: ElementProps, ...children: ElementChild[]): SVGElementTagNameMap[K];
-    svg<K extends keyof SVGElementTagNameMap>(tag: K, ...children: ElementChild[]): SVGElementTagNameMap[K];
-    svg(tag: string, props: ElementProps, ...children: ElementChild[]): SVGElement;
-    svg(tag: string, ...children: ElementChild[]): SVGElement;
+    svg<K extends keyof SVGElementTagNameMap>(spec: ElementSpec<K>): SVGElementTagNameMap[K];
+    svg(spec: ElementSpec): SVGElement;
 }
 
-export type ComponentFn<Item = unknown> = (item: Item, index: number) => HTMLElement | SVGElement;
-
-export interface ComponentDef<Item = unknown> {
-    create: ComponentFn<Item>;
+export interface RenderListSpec<Item = unknown> {
+    target: Node | null | undefined;
+    items: Item[];
+    create: (item: Item, index: number) => HTMLElement | SVGElement;
     update?: (el: HTMLElement | SVGElement, item: Item, index: number) => void;
-}
-
-export interface RenderListOptions<Item = unknown> {
     key?: string | ((item: Item, index: number) => string | number);
-    update?: (el: HTMLElement | SVGElement, item: Item, index: number) => void;
     empty?: ElementChild | (() => ElementChild);
 }
 
+export interface RenderPropsSpec<T extends HTMLElement | SVGElement = HTMLElement | SVGElement> {
+    target: T;
+    props: ElementProps;
+}
+
+export interface RenderContentSpec<T extends Node = Node> {
+    target: T;
+    content?: ElementChild;
+}
+
+export interface TargetSpec {
+    target: Node | null | undefined;
+}
+
 export interface MwComponentModule {
-    render<Item = unknown>(
-        parent: Node,
-        items: Item[],
-        component: ComponentFn<Item> | ComponentDef<Item>,
-        opt?: RenderListOptions<Item>
-    ): Array<HTMLElement | SVGElement>;
-    render<T extends HTMLElement | SVGElement>(el: T, props: ElementProps): T;
-    render<T extends Node>(parent: T, content?: ElementChild): T;
-    clear(parent: Node | null | undefined): void;
-    destroy(el: Node | null | undefined): void;
+    render<Item = unknown>(spec: RenderListSpec<Item>): Array<HTMLElement | SVGElement>;
+    render<T extends HTMLElement | SVGElement>(spec: RenderPropsSpec<T>): T;
+    render<T extends Node>(spec: RenderContentSpec<T>): T;
+    clear(spec: TargetSpec): void;
+    destroy(spec: TargetSpec): void;
+}
+
+export interface EventOnSpec<T = unknown> {
+    name: string;
+    handler: (payload: T, eventName: string) => void;
+    owner?: Node;
+}
+
+export interface EventOffSpec<T = unknown> {
+    name: string;
+    handler?: (payload: T, eventName: string) => void;
+}
+
+export interface EventEmitSpec<T = unknown> {
+    name: string;
+    payload?: T;
 }
 
 export interface MwEventModule {
-    on<T = unknown>(name: string, handler: (payload: T, eventName: string) => void, owner?: Node): () => void;
-    off<T = unknown>(name: string, handler?: (payload: T, eventName: string) => void): void;
-    emit<T = unknown>(name: string, payload?: T): void;
+    on<T = unknown>(spec: EventOnSpec<T>): () => void;
+    off<T = unknown>(spec: EventOffSpec<T>): void;
+    emit<T = unknown>(spec: EventEmitSpec<T>): void;
 }
 
 export type FlatRecord<T extends Record<string, unknown> = Record<string, unknown>> = T & {
@@ -119,28 +139,28 @@ export interface DataChangePayload<T extends Record<string, unknown> = Record<st
 export interface DataCollection<T extends Record<string, unknown> = Record<string, unknown>> {
     readonly key: string;
     get(): Promise<Array<FlatRecord<T>>>;
-    get(id: string | number): Promise<FlatRecord<T> | null>;
-    get(query: QueryOptions<T> & ({ page: number } | { pageSize: number })): Promise<PageResult<T>>;
-    get(query: QueryOptions<T>): Promise<Array<FlatRecord<T>>>;
-    add(item: T & { id?: string | number }): Promise<FlatRecord<T>>;
-    add(items: Array<T & { id?: string | number }>): Promise<Array<FlatRecord<T>>>;
-    set(id: string | number, patch: Partial<T>): Promise<FlatRecord<T> | null>;
-    set(items: Array<Partial<T> & { id: string | number }>): Promise<Array<FlatRecord<T>>>;
-    remove(id: string | number): Promise<FlatRecord<T> | null>;
-    remove(ids: Array<string | number>): Promise<Array<FlatRecord<T>>>;
+    get(spec: { id: string | number }): Promise<FlatRecord<T> | null>;
+    get(spec: QueryOptions<T> & ({ page: number } | { pageSize: number })): Promise<PageResult<T>>;
+    get(spec: QueryOptions<T>): Promise<Array<FlatRecord<T>>>;
+    add(spec: { item: T & { id?: string | number } }): Promise<FlatRecord<T>>;
+    add(spec: { items: Array<T & { id?: string | number }> }): Promise<Array<FlatRecord<T>>>;
+    set(spec: { id: string | number; patch: Partial<T> }): Promise<FlatRecord<T> | null>;
+    set(spec: { items: Array<Partial<T> & { id: string | number }> }): Promise<Array<FlatRecord<T>>>;
+    remove(spec: { id: string | number }): Promise<FlatRecord<T> | null>;
+    remove(spec: { ids: Array<string | number> }): Promise<Array<FlatRecord<T>>>;
     clear(): Promise<boolean>;
-    on(fn: (payload: DataChangePayload<T>, eventName: string) => void, owner?: Node): () => void;
+    on(spec: { handler: (payload: DataChangePayload<T>, eventName: string) => void; owner?: Node }): () => void;
 }
 
 export interface MwFormModule {
-    get<T = Record<string, unknown>>(root: HTMLElement, opt?: { coerce?: boolean }): T;
-    set<T = Record<string, unknown>>(root: HTMLElement, values: T): HTMLElement;
-    reset(root: HTMLElement): HTMLElement;
+    get<T = Record<string, unknown>>(spec: { target: HTMLElement; coerce?: boolean }): T;
+    set<T = Record<string, unknown>>(spec: { target: HTMLElement; values: T }): HTMLElement;
+    reset(spec: { target: HTMLElement }): HTMLElement;
 }
 
 export interface MwDataModule {
-    <T extends Record<string, unknown> = Record<string, unknown>>(key: string): DataCollection<T>;
-    configure(opt: { prefix?: string }): void;
+    <T extends Record<string, unknown> = Record<string, unknown>>(spec: { key: string }): DataCollection<T>;
+    configure(spec: { prefix?: string }): void;
     form: MwFormModule;
 }
 

@@ -1,19 +1,19 @@
 # micro-web (`mw.js` v1.0.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI & CRUD library** (**6.6 KB min+gzip** / **5.9 KB brotli**) — no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI & CRUD library** (**6.7 KB min+gzip** / **6.0 KB brotli**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` | 47.5 KB |
-| `mw.min.js` | 18.4 KB |
-| `mw.min.js` (**gzip**) | **6.6 KB** |
-| `mw.min.js` (**brotli**) | **5.9 KB** |
+| `mw.js` | 48.4 KB |
+| `mw.min.js` | 18.8 KB |
+| `mw.min.js` (**gzip**) | **6.7 KB** |
+| `mw.min.js` (**brotli**) | **6.0 KB** |
 
-## 4 Minimal Modules
+## 4 Minimal Modules (100% Object Arguments)
 
-Learn the entire API in 2 minutes:
+Every method takes a single options object — zero argument order to memorize:
 
 - **`mw.element`** — Create DOM/SVG elements (`h`, `svg`) with flat props and built-in XSS protection
 - **`mw.component`** — Update anything with one `render()` + automatic cleanup (`clear`, `destroy`)
@@ -29,30 +29,38 @@ Learn the entire API in 2 minutes:
 <script>
   const { h } = mw.element;
   const { render } = mw.component;
-  const todos = mw.data('todos');
+  const todos = mw.data({ key: 'todos' });
 
-  const TodoRow = (item) =>
-    h('li', { class: ['todo', item.done && 'done'] },
-      h('input', {
-        type: 'checkbox',
-        checked: Boolean(item.done),
-        onChange: (e) => todos.set(item.id, { done: e.target.checked })
-      }),
-      h('span', item.title),
-      h('button', { onClick: () => todos.remove(item.id) }, 'Delete')
-    );
+  const createTodoRow = (item) =>
+    h({
+      tag: 'li',
+      class: ['todo', item.done && 'done'],
+      children: [
+        h({
+          tag: 'input',
+          type: 'checkbox',
+          checked: Boolean(item.done),
+          onChange: (e) => todos.set({ id: item.id, patch: { done: e.target.checked } })
+        }),
+        h({ tag: 'span', text: item.title }),
+        h({ tag: 'button', text: 'Delete', onClick: () => todos.remove({ id: item.id }) })
+      ]
+    });
 
-  const list = h('ul');
-  render(document.body, list);
+  const list = h({ tag: 'ul' });
+  render({ target: document.body, content: list });
 
   async function refresh() {
-    render(list, await todos.get({ sort: '-id' }), TodoRow, {
-      empty: () => h('li', 'No todos yet!')
+    render({
+      target: list,
+      items: await todos.get({ sort: '-id' }),
+      create: createTodoRow,
+      empty: () => h({ tag: 'li', text: 'No todos yet!' })
     });
   }
 
-  todos.on(refresh, list);
-  todos.add({ title: 'Try micro-web v1', done: false });
+  todos.on({ handler: refresh, owner: list });
+  todos.add({ item: { title: 'Try micro-web v1', done: false } });
 </script>
 ```
 
@@ -69,42 +77,44 @@ const app = createInstance(); // Isolated instance
 ## API Reference
 
 ### 1. `mw.element`
-- `h(tag, [props], ...children)` — Create HTML (or `<svg>`) elements.
-- `svg(tag, [props], ...children)` — Create SVG-namespaced elements (e.g. `svg('circle', { cx: 10, cy: 10, r: 5 })`).
+- `h({ tag, ...props })` — Create HTML (or `<svg>`) elements.
+- `svg({ tag, ...props })` — Create SVG-namespaced elements (e.g. `svg({ tag: 'circle', cx: 10, cy: 10, r: 5 })`).
 
-Pass attributes, properties, and events directly on `props`:
+Pass attributes, properties, children, and events directly in one object:
+- `tag`: tag name (required)
 - `class`: string, conditional array `['btn', active && 'on']`, or `{ active: true }` map
 - `classToggle`: `{ hidden: isHidden }` (preserves existing classes on update)
 - `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }`
+- `text` / `children`: text content or single/array child nodes
 - `onClick`, `onInput`, `onSubmit`, ...: event listeners (per-type update/removal on `render`)
 - `delegate`: `{ 'click button.del': (e, target) => ... }`
 - All other keys (`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, `checked`, `value`, `ref`, etc.) work directly at top level.
 
 ### 2. `mw.component`
-- `render(el, props)` — Update an element's attributes, classes, styles, text, events, or children in place.
-- `render(parent, content)` — Replace children with a `Node`, array, or text in a single `DocumentFragment` batch (or clear on `null`/`false`).
-- `render(parent, items, rowFn, opt?)` — Render a list with `(item, index) => Node` or `{ create, update }`. Pass `{ key: 'id', empty }` for keyed DOM reuse & empty state.
-- `clear(parent)` / `destroy(el)` — Remove nodes and auto-clean all attached listeners, delegates, and `owner`-bound subscriptions.
+- `render({ target, props })` — Update an element's attributes, classes, styles, text, events, or children in place.
+- `render({ target, content })` — Replace children with a `Node`, array, or text in a single `DocumentFragment` batch (or clear on `null`/`false`).
+- `render({ target, items, create, update?, key?, empty? })` — Render a list with `create(item, index) => Node`. Pass `key` + `update(el, item, index)` for keyed DOM reuse & `empty` for empty state.
+- `clear({ target })` / `destroy({ target })` — Remove nodes and auto-clean all attached listeners, delegates, and `owner`-bound subscriptions.
 
 ### 3. `mw.event`
-- `on(name, fn, owner?)` — Subscribe to exact names or trailing wildcards (`'data:*'`, `'*'`). Returns `off()`.
-- `off(name, fn?)` — Remove one listener or all listeners for `name`.
-- `emit(name, payload?)` — Emit to matching listeners in registration order.
+- `on({ name, handler, owner? })` — Subscribe to exact names or trailing wildcards (`'data:*'`, `'*'`). Returns `off()`.
+- `off({ name, handler? })` — Remove one listener or all listeners for `name`.
+- `emit({ name, payload? })` — Emit to matching listeners in registration order.
 
 ### 4. `mw.data`
 Every record is a **flat object**: `{ id: 1, title: 'Buy milk', done: false }`.
 
-- `const store = mw.data(key)`
-  - `await store.get()` / `store.get(id)` / `store.get({ where, sort, offset, limit, page, pageSize })`
-  - `await store.add(item | items[])` — Single or batch insert
-  - `await store.set(id, patch)` / `store.set([{ id, ...patch }])` — Single or batch partial update
-  - `await store.remove(id | ids[])` — Single or batch delete
+- `const store = mw.data({ key })`
+  - `await store.get()` / `store.get({ id })` / `store.get({ where, sort, offset, limit, page, pageSize })`
+  - `await store.add({ item })` / `store.add({ items })` — Single or batch insert
+  - `await store.set({ id, patch })` / `store.set({ items })` — Single or batch partial update
+  - `await store.remove({ id })` / `store.remove({ ids })` — Single or batch delete
   - `await store.clear()` — Clear collection
-  - `store.on(fn, owner?)` — Subscribe to collection changes (`data:<key>`)
+  - `store.on({ handler, owner? })` — Subscribe to collection changes (`data:<key>`)
 - `mw.data.configure({ prefix })` — Change `localStorage` key prefix (default `'mw:'`)
 - `mw.data.form`:
-  - `get(form, { coerce? })` — Extract form values (single checkbox boolean, multi-checkbox `string[]`, radio, select, file, `{ coerce: true }` for number/range)
-  - `set(form, values)` / `reset(form)` — Populate or reset form controls
+  - `get({ target, coerce? })` — Extract form values (single checkbox boolean, multi-checkbox `string[]`, radio, select, file, `coerce: true` for number/range)
+  - `set({ target, values })` / `reset({ target })` — Populate or reset form controls
 
 ---
 

@@ -41,7 +41,7 @@
     });
 
     const RESERVED_KEYS = Object.assign(Object.create(null), {
-        class: 1, classToggle: 1, style: 1, text: 1,
+        tag: 1, class: 1, classToggle: 1, style: 1, text: 1,
         children: 1, value: 1, delegate: 1, ref: 1
     });
 
@@ -59,10 +59,6 @@
 
     function isDomNode(val) {
         return typeof Node !== 'undefined' && val instanceof Node;
-    }
-
-    function isPropsArg(val) {
-        return isPlainObject(val) && !isDomNode(val);
     }
 
     function setOwnProp(obj, key, value) {
@@ -298,10 +294,11 @@
     }
 
     const formBinder = {
-        get: function(root, opt) {
+        get: function(opt) {
+            const target = opt && opt.target;
             const coerce = Boolean(opt && opt.coerce);
             const result = {};
-            const { entries, checkboxCounts } = collectFormControls(root);
+            const { entries, checkboxCounts } = collectFormControls(target);
             for (let i = 0; i < entries.length; i++) {
                 const [el, key, kind] = entries[i];
                 if (kind === 'checkbox') {
@@ -334,9 +331,11 @@
             return result;
         },
 
-        set: function(root, values) {
-            if (!values) return root;
-            const { entries, checkboxCounts } = collectFormControls(root);
+        set: function(opt) {
+            const target = opt && opt.target;
+            const values = opt && opt.values;
+            if (!values) return target;
+            const { entries, checkboxCounts } = collectFormControls(target);
             for (let i = 0; i < entries.length; i++) {
                 const [el, key, kind] = entries[i];
                 if (!hasOwn.call(values, key) || values[key] === undefined) continue;
@@ -361,11 +360,12 @@
                     el.textContent = (val === null) ? '' : String(val);
                 }
             }
-            return root;
+            return target;
         },
 
-        reset: function(root) {
-            const entries = collectFormControls(root).entries;
+        reset: function(opt) {
+            const target = opt && opt.target;
+            const entries = collectFormControls(target).entries;
             for (let i = 0; i < entries.length; i++) {
                 const [el, , kind] = entries[i];
                 if (kind === 'checkbox' || kind === 'radio') el.checked = false;
@@ -375,7 +375,7 @@
                 else if (kind === 'form') el.value = '';
                 else el.textContent = '';
             }
-            return root;
+            return target;
         }
     };
 
@@ -439,7 +439,7 @@
             const meta = parent && metaMap.get(parent);
             if (meta && meta.keyedNodes) meta.keyedNodes.clear();
             if (retained.size === 0) {
-                mw.component.clear(parent);
+                mw.component.clear({ target: parent });
                 return;
             }
             if (typeof parent.querySelectorAll === 'function') {
@@ -572,9 +572,12 @@
         function applyProps(el, props, isUpdate) {
             if (!props) return;
 
-            if (isUpdate && (Array.isArray(props.children) || props.text !== undefined)) {
+            const hasChildren = hasOwn.call(props, 'children') && props.children !== undefined;
+            if (isUpdate && (hasChildren || props.text !== undefined)) {
                 const retained = new Set();
-                if (Array.isArray(props.children)) collectRetained(el, props.children, retained);
+                if (hasChildren) {
+                    collectRetained(el, Array.isArray(props.children) ? props.children : [props.children], retained);
+                }
                 clearUnretained(el, retained);
             }
 
@@ -608,7 +611,7 @@
             if (props.text !== undefined && props.text !== null && props.text !== false) {
                 el.textContent = String(props.text);
             }
-            if (Array.isArray(props.children)) {
+            if (hasChildren) {
                 const frag = document.createDocumentFragment();
                 appendChildOf(frag, props.children);
                 if (frag.firstChild) el.appendChild(frag);
@@ -627,27 +630,13 @@
             }
         }
 
-        function buildNode(tag, args, forceSvg) {
-            if (typeof tag !== 'string' || tag === '') {
-                throw new Error('mw.element: tag name must be a non-empty string');
+        function buildNode(spec, forceSvg) {
+            if (!isPlainObject(spec) || typeof spec.tag !== 'string' || spec.tag === '') {
+                throw new Error('mw.element: "tag" must be a non-empty string');
             }
-            const ns = forceSvg || tag === 'svg' ? SVG_NS : null;
-            const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
-
-            const second = args[1];
-            const extra = [];
-            for (let i = 2; i < args.length; i++) extra.push(args[i]);
-
-            if (isPropsArg(second)) {
-                const props = extra.length > 0
-                    ? Object.assign({}, second, {
-                        children: Array.isArray(second.children) ? second.children.concat(extra) : extra
-                    })
-                    : second;
-                applyProps(el, props, false);
-            } else if (args.length >= 2) {
-                applyProps(el, { children: [second].concat(extra) }, false);
-            }
+            const ns = forceSvg || spec.tag === 'svg' ? SVG_NS : null;
+            const el = ns ? document.createElementNS(ns, spec.tag) : document.createElement(spec.tag);
+            applyProps(el, spec, false);
             return el;
         }
 
@@ -668,11 +657,11 @@
         // =====================================================================
 
         mw.element = {
-            h: function(tag) {
-                return buildNode(tag, arguments, false);
+            h: function(spec) {
+                return buildNode(spec, false);
             },
-            svg: function(tag) {
-                return buildNode(tag, arguments, true);
+            svg: function(spec) {
+                return buildNode(spec, true);
             }
         };
 
@@ -681,148 +670,150 @@
         // =====================================================================
 
         mw.component = {
-            render: function(target, contentOrItems, rowFn, opt) {
-                if (arguments.length < 3 || rowFn === undefined) {
-                    if (!target) return target;
-                    if (contentOrItems === null || contentOrItems === undefined || contentOrItems === false) {
-                        mw.component.clear(target);
-                        return target;
+            render: function(opt) {
+                if (!isPlainObject(opt)) return undefined;
+                const target = opt.target;
+
+                if (hasOwn.call(opt, 'items') && opt.items !== undefined) {
+                    if (!target) return [];
+
+                    const list = opt.items || [];
+                    const createFn = opt.create;
+                    if (typeof createFn !== 'function') {
+                        throw new Error('mw.component.render needs a "create" function');
                     }
-                    if (isPropsArg(contentOrItems)) {
-                        applyProps(target, contentOrItems, true);
-                        return target;
+                    const updateFn = typeof opt.update === 'function' ? opt.update : null;
+
+                    if (list.length === 0) {
+                        mw.component.clear({ target: target });
+                        if (opt.empty !== undefined && opt.empty !== null && opt.empty !== false) {
+                            const emptyContent = typeof opt.empty === 'function' ? opt.empty() : opt.empty;
+                            replaceContent(target, emptyContent);
+                        }
+                        return [];
                     }
-                    if (typeof contentOrItems === 'string' || typeof contentOrItems === 'number') {
-                        applyProps(target, { text: contentOrItems }, true);
-                        return target;
-                    }
-                    return replaceContent(target, contentOrItems);
-                }
 
-                if (!target) return [];
+                    const keySpec = (typeof opt.key === 'function' || typeof opt.key === 'string') ? opt.key : null;
 
-                const list = contentOrItems || [];
-                const createFn = typeof rowFn === 'function' ? rowFn : (isPlainObject(rowFn) ? rowFn.create : null);
-                if (typeof createFn !== 'function') {
-                    throw new Error('mw.component.render needs a component function or { create, update } object');
-                }
-                const updateFn = (opt && typeof opt.update === 'function')
-                    ? opt.update
-                    : (isPlainObject(rowFn) && typeof rowFn.update === 'function' ? rowFn.update : null);
+                    if (keySpec) {
+                        const parentMeta = ensureMeta(target);
+                        const prevMap = parentMeta.keyedNodes;
+                        const oldMap = new Map();
+                        if (prevMap) {
+                            prevMap.forEach(function(node, k) {
+                                if (node && node.parentNode === target) {
+                                    oldMap.set(k, node);
+                                }
+                            });
+                        }
 
-                if (list.length === 0) {
-                    mw.component.clear(target);
-                    if (opt && opt.empty !== undefined && opt.empty !== null && opt.empty !== false) {
-                        const emptyContent = typeof opt.empty === 'function' ? opt.empty() : opt.empty;
-                        replaceContent(target, emptyContent);
-                    }
-                    return [];
-                }
+                        const nextMap = new Map();
+                        const keptSet = new Set();
+                        const ordered = [];
+                        let warned = false;
 
-                const keySpec = opt && (typeof opt.key === 'function' || typeof opt.key === 'string') ? opt.key : null;
+                        for (let i = 0; i < list.length; i++) {
+                            const item = list[i];
+                            const rawKey = typeof keySpec === 'function'
+                                ? keySpec(item, i)
+                                : (item != null ? item[keySpec] : i);
+                            const k = String(rawKey);
+                            const existing = oldMap.get(k);
 
-                if (keySpec) {
-                    const parentMeta = ensureMeta(target);
-                    const prevMap = parentMeta.keyedNodes;
-                    const oldMap = new Map();
-                    if (prevMap) {
-                        prevMap.forEach(function(node, k) {
-                            const nodeMeta = node && metaMap.get(node);
-                            if (node && node.parentNode === target && nodeMeta && nodeMeta.componentKey === rowFn) {
-                                oldMap.set(k, node);
+                            if (existing && !nextMap.has(k)) {
+                                oldMap.delete(k);
+                                nextMap.set(k, existing);
+                                keptSet.add(existing);
+                                if (updateFn) {
+                                    try { updateFn(existing, item, i); }
+                                    catch (err) { console.error('[mw.component] error in update:', err); }
+                                } else if (!warned) {
+                                    warned = true;
+                                    console.warn('[mw.component] keyed render() reused node without an update hook');
+                                }
+                                ordered.push(existing);
+                            } else {
+                                const el = createFn(item, i);
+                                if (!isDomNode(el)) {
+                                    throw new Error('mw.component.render: "create" must return a DOM Node');
+                                }
+                                if (!nextMap.has(k)) nextMap.set(k, el);
+                                keptSet.add(el);
+                                ordered.push(el);
                             }
-                        });
+                        }
+
+                        const existingChildren = target.childNodes ? Array.prototype.slice.call(target.childNodes) : [];
+                        for (let i = existingChildren.length - 1; i >= 0; i--) {
+                            const child = existingChildren[i];
+                            if (!keptSet.has(child)) {
+                                cleanupSubtree(child);
+                                if (child.parentNode === target) target.removeChild(child);
+                            }
+                        }
+
+                        let refNode = null;
+                        for (let i = ordered.length - 1; i >= 0; i--) {
+                            const node = ordered[i];
+                            if (node.parentNode !== target || node.nextSibling !== refNode) {
+                                target.insertBefore(node, refNode);
+                            }
+                            refNode = node;
+                        }
+
+                        parentMeta.keyedNodes = nextMap;
+                        return ordered;
                     }
 
-                    const nextMap = new Map();
-                    const keptSet = new Set();
-                    const ordered = [];
-                    let warned = false;
-
+                    mw.component.clear({ target: target });
+                    const frag = document.createDocumentFragment();
+                    const created = [];
                     for (let i = 0; i < list.length; i++) {
-                        const item = list[i];
-                        const rawKey = typeof keySpec === 'function'
-                            ? keySpec(item, i)
-                            : (item != null ? item[keySpec] : i);
-                        const k = String(rawKey);
-                        const existing = oldMap.get(k);
-
-                        if (existing && !nextMap.has(k)) {
-                            oldMap.delete(k);
-                            nextMap.set(k, existing);
-                            keptSet.add(existing);
-                            if (updateFn) {
-                                try { updateFn(existing, item, i); }
-                                catch (err) { console.error('[mw.component] error in update:', err); }
-                            } else if (!warned) {
-                                warned = true;
-                                console.warn('[mw.component] keyed render() reused node without an update hook');
-                            }
-                            ordered.push(existing);
-                        } else {
-                            const el = createFn(item, i);
-                            if (!isDomNode(el)) {
-                                throw new Error('mw.component.render: component must return a DOM Node');
-                            }
-                            ensureMeta(el).componentKey = rowFn;
-                            if (!nextMap.has(k)) nextMap.set(k, el);
-                            keptSet.add(el);
-                            ordered.push(el);
+                        const el = createFn(list[i], i);
+                        if (!isDomNode(el)) {
+                            throw new Error('mw.component.render: "create" must return a DOM Node');
                         }
+                        frag.appendChild(el);
+                        created.push(el);
                     }
-
-                    const existingChildren = target.childNodes ? Array.prototype.slice.call(target.childNodes) : [];
-                    for (let i = existingChildren.length - 1; i >= 0; i--) {
-                        const child = existingChildren[i];
-                        if (!keptSet.has(child)) {
-                            cleanupSubtree(child);
-                            if (child.parentNode === target) target.removeChild(child);
-                        }
-                    }
-
-                    let refNode = null;
-                    for (let i = ordered.length - 1; i >= 0; i--) {
-                        const node = ordered[i];
-                        if (node.parentNode !== target || node.nextSibling !== refNode) {
-                            target.insertBefore(node, refNode);
-                        }
-                        refNode = node;
-                    }
-
-                    parentMeta.keyedNodes = nextMap;
-                    return ordered;
+                    if (frag.firstChild) target.appendChild(frag);
+                    return created;
                 }
 
-                mw.component.clear(target);
-                const frag = document.createDocumentFragment();
-                const created = [];
-                for (let i = 0; i < list.length; i++) {
-                    const el = createFn(list[i], i);
-                    if (!isDomNode(el)) {
-                        throw new Error('mw.component.render: component must return a DOM Node');
-                    }
-                    frag.appendChild(el);
-                    created.push(el);
+                if (!target) return target;
+                if (hasOwn.call(opt, 'props') && isPlainObject(opt.props)) {
+                    applyProps(target, opt.props, true);
+                    return target;
                 }
-                if (frag.firstChild) target.appendChild(frag);
-                return created;
+                const content = opt.content;
+                if (content === null || content === undefined || content === false) {
+                    mw.component.clear({ target: target });
+                    return target;
+                }
+                if (typeof content === 'string' || typeof content === 'number') {
+                    applyProps(target, { text: content }, true);
+                    return target;
+                }
+                return replaceContent(target, content);
             },
 
-            clear: function(parent) {
-                if (!parent) return;
-                const meta = metaMap.get(parent);
+            clear: function(opt) {
+                const target = opt && opt.target;
+                if (!target) return;
+                const meta = metaMap.get(target);
                 if (meta && meta.keyedNodes) meta.keyedNodes.clear();
-                if (typeof parent.querySelectorAll === 'function') {
-                    const children = parent.querySelectorAll(MANAGED_SELECTOR);
+                if (typeof target.querySelectorAll === 'function') {
+                    const children = target.querySelectorAll(MANAGED_SELECTOR);
                     for (let i = children.length - 1; i >= 0; i--) cleanupEl(children[i]);
                 }
-                while (parent.firstChild) parent.removeChild(parent.firstChild);
+                while (target.firstChild) target.removeChild(target.firstChild);
             },
 
-            destroy: function(el) {
-                if (!el) return;
-                cleanupSubtree(el);
-                if (el.parentNode) el.parentNode.removeChild(el);
+            destroy: function(opt) {
+                const target = opt && opt.target;
+                if (!target) return;
+                cleanupSubtree(target);
+                if (target.parentNode) target.parentNode.removeChild(target);
             }
         };
 
@@ -839,12 +830,15 @@
         }
 
         mw.event = {
-            on: function(name, handler, owner) {
+            on: function(opt) {
+                const name = opt && opt.name;
+                const handler = opt && opt.handler;
+                const owner = opt && opt.owner;
                 if (typeof name !== 'string' || name === '') {
-                    throw new Error('mw.event.on needs an event name');
+                    throw new Error('mw.event.on needs an event "name"');
                 }
                 if (typeof handler !== 'function') {
-                    throw new Error('mw.event.on needs a handler function');
+                    throw new Error('mw.event.on needs a "handler" function');
                 }
 
                 const store = getStore(name);
@@ -876,7 +870,9 @@
                 return off;
             },
 
-            off: function(name, handler) {
+            off: function(opt) {
+                const name = opt && opt.name;
+                const handler = opt && opt.handler;
                 if (typeof name !== 'string' || name === '') return;
                 const store = getStore(name);
                 const list = store.get(name);
@@ -905,7 +901,9 @@
                 else store.set(name, rest);
             },
 
-            emit: function(name, payload) {
+            emit: function(opt) {
+                const name = opt && opt.name;
+                const payload = opt && opt.payload;
                 if (typeof name !== 'string' || name === '') return;
                 const exactList = exactHandlers.get(name);
                 const hasExact = Boolean(exactList && exactList.length > 0);
@@ -1006,7 +1004,8 @@
             return row;
         }
 
-        mw.data = function(key) {
+        mw.data = function(opt) {
+            const key = opt && opt.key;
             if (typeof key !== 'string' || key === '') {
                 throw new Error('mw.data: "key" must be a non-empty string');
             }
@@ -1014,46 +1013,53 @@
             return {
                 key: key,
 
-                get: async function(idOrQuery) {
+                get: async function(query) {
                     const rows = readStore(key).rows;
-                    if (typeof idOrQuery === 'string' || typeof idOrQuery === 'number') {
-                        return rows.find(function(r) { return sameId(r && r.id, idOrQuery); }) || null;
+                    if (!isPlainObject(query)) return rows;
+                    if (hasId(query.id)) {
+                        return rows.find(function(r) { return sameId(r && r.id, query.id); }) || null;
                     }
-                    return isPlainObject(idOrQuery) ? queryRows(rows, idOrQuery) : rows;
+                    return queryRows(rows, query);
                 },
 
-                add: async function(itemOrItems) {
+                add: async function(input) {
+                    if (!isPlainObject(input)) {
+                        throw new Error('mw.data.add requires an object ({ item } or { items })');
+                    }
                     const store = readStore(key);
-                    if (Array.isArray(itemOrItems)) {
-                        if (itemOrItems.length === 0) return [];
+                    if (Array.isArray(input.items)) {
+                        if (input.items.length === 0) return [];
                         const added = [];
-                        for (let i = 0; i < itemOrItems.length; i++) {
-                            const row = makeRow(store, itemOrItems[i]);
+                        for (let i = 0; i < input.items.length; i++) {
+                            const row = makeRow(store, input.items[i]);
                             store.rows.push(row);
                             added.push(row);
                         }
                         rawSet(key, JSON.stringify(store));
-                        mw.event.emit('data:' + key, { action: 'add', key: key, rows: added });
+                        mw.event.emit({ name: 'data:' + key, payload: { action: 'add', key: key, rows: added } });
                         return added;
                     }
-                    const row = makeRow(store, itemOrItems);
+                    const row = makeRow(store, input.item);
                     store.rows.push(row);
                     rawSet(key, JSON.stringify(store));
-                    mw.event.emit('data:' + key, { action: 'add', key: key, row: row });
+                    mw.event.emit({ name: 'data:' + key, payload: { action: 'add', key: key, row: row } });
                     return row;
                 },
 
-                set: async function(idOrBatch, patch) {
+                set: async function(input) {
+                    if (!isPlainObject(input)) {
+                        throw new Error('mw.data.set requires an object ({ id, patch } or { items })');
+                    }
                     const store = readStore(key);
-                    if (Array.isArray(idOrBatch)) {
-                        if (idOrBatch.length === 0) return [];
+                    if (Array.isArray(input.items)) {
+                        if (input.items.length === 0) return [];
                         const byId = new Map();
                         for (let i = 0; i < store.rows.length; i++) {
                             byId.set(String(store.rows[i].id), i);
                         }
                         const updated = [];
-                        for (let i = 0; i < idOrBatch.length; i++) {
-                            const spec = idOrBatch[i];
+                        for (let i = 0; i < input.items.length; i++) {
+                            const spec = input.items[i];
                             if (!isPlainObject(spec) || !hasId(spec.id)) continue;
                             const idx = byId.get(String(spec.id));
                             if (idx === undefined) continue;
@@ -1063,27 +1069,30 @@
                         }
                         if (updated.length > 0) {
                             rawSet(key, JSON.stringify(store));
-                            mw.event.emit('data:' + key, { action: 'set', key: key, rows: updated });
+                            mw.event.emit({ name: 'data:' + key, payload: { action: 'set', key: key, rows: updated } });
                         }
                         return updated;
                     }
 
-                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, idOrBatch); });
+                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, input.id); });
                     if (idx === -1) return null;
-                    const merged = isPlainObject(patch) ? safeMerge(store.rows[idx], patch) : store.rows[idx];
+                    const merged = isPlainObject(input.patch) ? safeMerge(store.rows[idx], input.patch) : store.rows[idx];
                     store.rows[idx] = merged;
                     rawSet(key, JSON.stringify(store));
-                    mw.event.emit('data:' + key, { action: 'set', key: key, row: merged });
+                    mw.event.emit({ name: 'data:' + key, payload: { action: 'set', key: key, row: merged } });
                     return merged;
                 },
 
-                remove: async function(idOrIds) {
+                remove: async function(input) {
+                    if (!isPlainObject(input)) {
+                        throw new Error('mw.data.remove requires an object ({ id } or { ids })');
+                    }
                     const store = readStore(key);
-                    if (Array.isArray(idOrIds)) {
-                        if (idOrIds.length === 0) return [];
+                    if (Array.isArray(input.ids)) {
+                        if (input.ids.length === 0) return [];
                         const idSet = new Set();
-                        for (let i = 0; i < idOrIds.length; i++) {
-                            if (hasId(idOrIds[i])) idSet.add(String(idOrIds[i]));
+                        for (let i = 0; i < input.ids.length; i++) {
+                            if (hasId(input.ids[i])) idSet.add(String(input.ids[i]));
                         }
                         if (idSet.size === 0) return [];
                         const removed = [];
@@ -1095,16 +1104,16 @@
                         if (removed.length > 0) {
                             store.rows = remaining;
                             rawSet(key, JSON.stringify(store));
-                            mw.event.emit('data:' + key, { action: 'remove', key: key, rows: removed });
+                            mw.event.emit({ name: 'data:' + key, payload: { action: 'remove', key: key, rows: removed } });
                         }
                         return removed;
                     }
 
-                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, idOrIds); });
+                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, input.id); });
                     if (idx === -1) return null;
                     const removed = store.rows.splice(idx, 1)[0];
                     rawSet(key, JSON.stringify(store));
-                    mw.event.emit('data:' + key, { action: 'remove', key: key, row: removed });
+                    mw.event.emit({ name: 'data:' + key, payload: { action: 'remove', key: key, row: removed } });
                     return removed;
                 },
 
@@ -1112,12 +1121,16 @@
                     const k = storagePrefix + key;
                     if (checkLocal()) localStorage.removeItem(k);
                     else memoryStore.delete(k);
-                    mw.event.emit('data:' + key, { action: 'clear', key: key });
+                    mw.event.emit({ name: 'data:' + key, payload: { action: 'clear', key: key } });
                     return true;
                 },
 
-                on: function(fn, owner) {
-                    return mw.event.on('data:' + key, fn, owner);
+                on: function(input) {
+                    return mw.event.on({
+                        name: 'data:' + key,
+                        handler: input && input.handler,
+                        owner: input && input.owner
+                    });
                 }
             };
         };
