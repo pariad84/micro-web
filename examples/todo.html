@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>micro-web — Todo CRUD Demo</title>
+  <title>micro-web v1 — Todo Demo</title>
   <style>
     :root { font-family: system-ui, -apple-system, sans-serif; color: #1f2937; background: #f8fafc; }
     body { max-width: 560px; margin: 40px auto; padding: 0 16px; }
@@ -30,39 +30,34 @@
   <script src="../mw.min.js"></script>
   <script>
     const { h } = mw.element;
+    const { render } = mw.component;
 
-    mw.data.configure({ storagePrefix: 'mw-demo:' });
-    const todos = mw.data.collection('todos');
+    mw.data.configure({ prefix: 'mw-v1-demo:' });
+    const todos = mw.data('todos');
 
-    const TodoRow = ({ item }) => {
-      const done = Boolean(item.data.done);
-      return h('li', { className: [done && 'done'] },
+    const TodoRow = (item) =>
+      h('li', { class: [item.done && 'done'] },
         h('input', {
           type: 'checkbox',
-          checked: done,
-          onChange: (e) => todos.update(item.id, { done: e.target.checked })
+          checked: Boolean(item.done),
+          onChange: (e) => todos.set(item.id, { done: e.target.checked })
         }),
-        h('span', item.data.title),
-        h('em', { className: 'badge' }, item.data.priority || 'normal'),
+        h('span', item.title),
+        h('em', { class: 'badge' }, item.priority || 'normal'),
         h('button', {
-          className: 'danger',
-          onClick: () => todos.delete(item.id)
+          class: 'danger',
+          onClick: () => todos.remove(item.id)
         }, 'Delete')
       );
-    };
 
     const form = h('form', {
       onSubmit: async (e) => {
         e.preventDefault();
-        const values = mw.data.bind.get(form);
+        const values = mw.data.form.get(form);
         const title = (values.title || '').trim();
         if (!title) return;
-        await todos.insert({
-          title,
-          priority: values.priority || 'normal',
-          done: false
-        });
-        mw.data.bind.reset(form);
+        await todos.add({ title, priority: values.priority || 'normal', done: false });
+        mw.data.form.reset(form);
       }
     },
       h('input', { type: 'text', name: 'title', placeholder: 'Add a task...' }),
@@ -78,32 +73,26 @@
     const list = h('ul');
 
     const root = h('main',
-      h('h1', 'micro-web Todo Demo'),
-      h('p', { className: 'sub' }, 'Zero-dependency CRUD with mw.element.h, mw.component, mw.event, and mw.data.collection'),
+      h('h1', 'micro-web v1 — Todo Demo'),
+      h('p', { class: 'sub' }, 'Flat records, single render(), and minimal 5-module API'),
       form,
-      h('div', { className: 'toolbar' },
+      h('div', { class: 'toolbar' },
         counter,
-        h('button', {
-          className: 'secondary',
-          onClick: () => todos.clear()
-        }, 'Clear All')
+        h('button', { class: 'secondary', onClick: () => todos.clear() }, 'Clear All')
       ),
       list
     );
 
     async function refresh() {
-      const [rows, total] = await Promise.all([
-        todos.select({ sort: '-id' }),
-        todos.count()
-      ]);
-      mw.element.patch(counter, { text: total + ' items' });
-      mw.component.render(list, rows, TodoRow, {
-        empty: () => h('li', { className: 'empty' }, 'No tasks yet — add one above!')
+      const rows = await todos.get({ sort: '-id' });
+      render(counter, `${rows.length} items`);
+      render(list, rows, TodoRow, {
+        empty: () => h('li', { class: 'empty' }, 'No tasks yet — add one above!')
       });
     }
 
-    todos.onChange(refresh, root);
-    mw.component.mount(root, document.getElementById('app'));
+    todos.on(refresh, root);
+    render(document.getElementById('app'), root);
     refresh();
   </script>
 </body>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>micro-web — Data Grid Demo</title>
+  <title>micro-web v1 — Data Grid Demo</title>
   <style>
     :root { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; background: #f8fafc; }
     body { max-width: 1020px; margin: 28px auto; padding: 0 16px; }
@@ -35,7 +35,6 @@
     .footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; border-top: 1px solid #e2e8f0; font-size: 0.85rem; color: #475569; }
     .empty { text-align: center; padding: 32px; color: #94a3b8; }
     .hidden { display: none !important; }
-    .mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8rem; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
     .toast { position: fixed; right: 20px; bottom: 20px; background: #0f172a; color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 0.85rem; }
   </style>
 </head>
@@ -44,8 +43,10 @@
   <script src="../mw.min.js"></script>
   <script>
     const { h } = mw.element;
-    mw.data.configure({ storagePrefix: 'mw-demo:' });
-    const products = mw.data.collection('grid_products_v4');
+    const { render, destroy } = mw.component;
+
+    mw.data.configure({ prefix: 'mw-v1-demo:' });
+    const products = mw.data('products');
 
     const COLUMNS = [
       { field: 'sku', label: 'SKU', sortable: true, editable: 'text' },
@@ -56,42 +57,25 @@
       { field: 'status', label: 'Status', sortable: true, editable: 'select', options: ['active', 'paused', 'archived'] }
     ];
 
-    // Explicit reactive state boxes & computed state
     const selectedIds = mw.state(new Set());
-    const pageRows = mw.state([]);
-    const lastOp = mw.state('Ready');
     const query = mw.state({ search: '', category: 'all', sortField: 'id', sortDir: 'desc', page: 1, pageSize: 10 });
-    const editing = mw.state(null); // { id, field }
+    const editing = mw.state(null);
     const showAdd = mw.state(false);
-
-    const selectAllState = mw.state.computed([selectedIds, pageRows], (ids, rows) => {
-      const hit = rows.filter((r) => ids.has(r.id)).length;
-      return {
-        checked: rows.length > 0 && hit === rows.length,
-        indeterminate: hit > 0 && hit < rows.length
-      };
-    });
-
-    mw.data.intercept(async (ctx, next) => {
-      const t0 = performance.now();
-      const res = await next();
-      lastOp.set(`${ctx.action} · ${(performance.now() - t0).toFixed(2)}ms`);
-      return res;
-    });
+    let pageRows = [];
 
     const toastHost = h('div');
+    let toastTimer = null;
     function showToast(msg) {
-      const el = h('div', { className: 'toast' }, msg);
-      mw.component.replaceChildren(toastHost, [el]);
-      const timer = setTimeout(() => mw.component.destroy(el), 2200);
-      mw.component.onDestroy(el, () => clearTimeout(timer));
+      clearTimeout(toastTimer);
+      render(toastHost, h('div', { class: 'toast' }, msg));
+      toastTimer = setTimeout(() => render(toastHost, null), 2000);
     }
 
     async function seedRows(count, quiet) {
       const cats = ['Frontend', 'Backend', 'DevOps', 'Design'];
       const statuses = ['active', 'paused', 'archived'];
       const names = ['Router Core', 'Auth Guard', 'Data Grid', 'Form Binder', 'Theme Kit', 'Icon Pack', 'Cache Layer', 'CLI Runner'];
-      const base = await products.count();
+      const base = (await products.get()).length;
       const batch = Array.from({ length: count }, (_, i) => {
         const idx = base + i + 1;
         return {
@@ -104,26 +88,26 @@
         };
       });
       const t0 = performance.now();
-      await products.insertMany(batch);
-      if (!quiet) showToast(`insertMany(${count}) in ${(performance.now() - t0).toFixed(1)}ms`);
+      await products.add(batch);
+      if (!quiet) showToast(`Added ${count} rows in ${(performance.now() - t0).toFixed(1)}ms`);
     }
 
-    function buildEditControl(row, col) {
-      const val = row.data[col.field];
-      let settled = false;
+    function buildEditor(row, col) {
+      const val = row[col.field];
+      let done = false;
       const commit = async (raw) => {
-        if (settled) return;
-        settled = true;
+        if (done) return;
+        done = true;
         editing.set(null);
         const nextVal = col.editable === 'number' ? Number(raw) || 0 : String(raw).trim();
         if (nextVal !== val) {
-          await products.update(row.id, { [col.field]: nextVal });
+          await products.set(row.id, { [col.field]: nextVal });
           showToast(`Updated #${row.id} ${col.field}`);
         } else {
           refresh();
         }
       };
-      const cancel = () => { if (!settled) { settled = true; editing.set(null); refresh(); } };
+      const cancel = () => { if (!done) { done = true; editing.set(null); refresh(); } };
 
       if (col.editable === 'select') {
         return h('select', {
@@ -149,79 +133,84 @@
     function renderRowCells(tr, item) {
       const ed = editing.get();
       const sel = selectedIds.get().has(item.id);
-      mw.element.patch(tr, {
-        className: [sel && 'selected'],
-        dataset: { rowId: item.id },
+      render(tr, {
+        class: [sel && 'selected'],
+        'data-row-id': item.id,
         children: [
-          h('td', h('input', { type: 'checkbox', checked: sel, dataset: { rowCheck: item.id } })),
+          h('td', h('input', { type: 'checkbox', checked: sel, 'data-row-check': item.id })),
           ...COLUMNS.map((col) => {
             const isEd = ed && ed.id === item.id && ed.field === col.field;
-            const val = item.data[col.field];
+            const val = item[col.field];
             let content;
-            if (isEd) content = buildEditControl(item, col);
-            else if (col.field === 'status') content = h('span', { className: ['badge', val] }, val);
+            if (isEd) content = buildEditor(item, col);
+            else if (col.field === 'status') content = h('span', { class: ['badge', val] }, val);
             else if (col.field === 'price') content = `$${Number(val || 0).toLocaleString()}`;
             else content = String(val ?? '');
             return h('td', {
-              className: [col.numeric && 'num', col.editable && !isEd && 'editable'],
-              dataset: col.editable && !isEd ? { editField: col.field, editId: item.id } : undefined
+              class: [col.numeric && 'num', col.editable && !isEd && 'editable'],
+              'data-edit-field': col.editable && !isEd ? col.field : null,
+              'data-edit-id': col.editable && !isEd ? item.id : null
             }, content);
           }),
-          h('td', h('button', { className: 'danger', dataset: { delId: item.id } }, 'Del'))
+          h('td', h('button', { class: 'danger', 'data-del-id': item.id }, 'Del'))
         ]
       });
     }
 
-    // Direct keyed component definition — reuses existing <tr> nodes without string registration!
     const GridRow = {
-      name: 'grid-row',
-      create: ({ item }) => {
+      create: (item) => {
         const tr = h('tr');
         renderRowCells(tr, item);
         return tr;
       },
-      update: (tr, { item }) => renderRowCells(tr, item)
+      update: (tr, item) => renderRowCells(tr, item)
     };
 
     const selectAll = h('input', {
       type: 'checkbox',
       onChange: (e) => {
-        const next = new Set(selectedIds.get());
-        for (const r of pageRows.get()) {
-          if (e.target.checked) next.add(r.id);
-          else next.delete(r.id);
-        }
-        selectedIds.set(next);
+        selectedIds.set((cur) => {
+          const next = new Set(cur);
+          for (const r of pageRows) e.target.checked ? next.add(r.id) : next.delete(r.id);
+          return next;
+        });
         refresh();
       }
     });
 
+    function syncSelectAll() {
+      const ids = selectedIds.get();
+      const hit = pageRows.filter((r) => ids.has(r.id)).length;
+      render(selectAll, {
+        checked: pageRows.length > 0 && hit === pageRows.length,
+        indeterminate: hit > 0 && hit < pageRows.length
+      });
+    }
+
     const bulkDelBtn = h('button', {
-      className: 'danger',
+      class: 'danger',
       onClick: async () => {
         const ids = Array.from(selectedIds.get());
         selectedIds.set(new Set());
-        const t0 = performance.now();
-        await products.deleteMany(ids);
-        showToast(`deleteMany(${ids.length}) in ${(performance.now() - t0).toFixed(1)}ms`);
+        await products.remove(ids);
+        showToast(`Deleted ${ids.length} rows`);
       }
     });
 
-    // State & computed bindings automatically update UI & clean up on destroy!
-    selectedIds.bind(bulkDelBtn, (ids, el) =>
-      mw.element.patch(el, { disabled: ids.size === 0, text: `Delete Selected (${ids.size})` })
-    );
-    selectAllState.bind(selectAll, (st, el) => mw.element.patch(el, st));
+    selectedIds.bind(bulkDelBtn, (ids, el) => {
+      render(el, { disabled: ids.size === 0, text: `Delete Selected (${ids.size})` });
+      syncSelectAll();
+    });
 
     const addForm = h('form', {
-      className: 'bar hidden',
+      class: 'bar hidden',
       onSubmit: async (e) => {
         e.preventDefault();
-        const raw = mw.data.bind.get(addForm, { coerce: true });
+        const raw = mw.data.form.get(addForm, { coerce: true });
         const name = (raw.name || '').trim();
         if (!name) return;
-        const n = await products.count();
-        await products.insert({
+        const n = (await products.get()).length;
+        await products.add({
           sku: (raw.sku || '').trim() || `MW-${String(n + 1).padStart(4, '0')}`,
           name,
           category: raw.category || 'Frontend',
@@ -229,8 +218,8 @@
           stock: raw.stock || 0,
           status: raw.status || 'active'
         });
-        mw.data.bind.reset(addForm);
-        showToast('Row inserted');
+        mw.data.form.reset(addForm);
+        showToast('Row added');
       }
     },
       h('input', { name: 'sku', type: 'text', placeholder: 'SKU (auto)' }),
@@ -241,19 +230,19 @@
       h('select', { name: 'status' }, ['active', 'paused', 'archived'].map((s) => h('option', { value: s }, s))),
       h('button', { type: 'submit' }, 'Save')
     );
-    showAdd.bind(addForm, (open, el) => mw.element.patch(el, { className: ['bar', !open && 'hidden'] }));
+    showAdd.bind(addForm, (open, el) => render(el, { classToggle: { hidden: !open } }));
 
-    // Single delegated listener on <tbody> instead of hundreds of per-cell listeners!
     const tbody = h('tbody', {
       delegate: {
-        'change input[data-row-check]': (e, input) => {
+        'change input[data-row-check]': (_e, input) => {
           const id = Number(input.getAttribute('data-row-check'));
-          const next = new Set(selectedIds.get());
-          if (input.checked) next.add(id);
-          else next.delete(id);
-          selectedIds.set(next);
+          selectedIds.set((cur) => {
+            const next = new Set(cur);
+            input.checked ? next.add(id) : next.delete(id);
+            return next;
+          });
           const tr = input.closest('tr');
-          if (tr) mw.element.patch(tr, { className: [input.checked && 'selected'] });
+          if (tr) render(tr, { classToggle: { selected: input.checked } });
         },
         'dblclick td[data-edit-field]': (_e, td) => {
           editing.set({ id: Number(td.getAttribute('data-edit-id')), field: td.getAttribute('data-edit-field') });
@@ -261,31 +250,27 @@
         },
         'click button[data-del-id]': (_e, btn) => {
           const id = Number(btn.getAttribute('data-del-id'));
-          const next = new Set(selectedIds.get());
-          next.delete(id);
-          selectedIds.set(next);
-          products.delete(id);
+          selectedIds.set((cur) => { const n = new Set(cur); n.delete(id); return n; });
+          products.remove(id);
         }
       }
     });
 
     const theadRow = h('tr');
     const statusText = h('span');
-    const opBadge = h('span', { className: 'mono' });
-    lastOp.bind(opBadge, (txt, el) => mw.element.patch(el, { text: txt }));
     const pageText = h('span');
-    const prevBtn = h('button', { className: 'ghost', onClick: () => query.update((q) => ({ ...q, page: q.page - 1 })) }, 'Prev');
-    const nextBtn = h('button', { className: 'ghost', onClick: () => query.update((q) => ({ ...q, page: q.page + 1 })) }, 'Next');
+    const prevBtn = h('button', { class: 'ghost', onClick: () => query.set((q) => ({ ...q, page: q.page - 1 })) }, 'Prev');
+    const nextBtn = h('button', { class: 'ghost', onClick: () => query.set((q) => ({ ...q, page: q.page + 1 })) }, 'Next');
 
     function renderHeader(q) {
-      mw.component.replaceChildren(theadRow, [
+      render(theadRow, [
         h('th', { style: { width: 36 } }, selectAll),
         ...COLUMNS.map((col) => {
           const active = q.sortField === col.field;
           const arrow = active ? (q.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
           return h('th', {
-            className: [col.sortable && 'sortable', col.numeric && 'num'],
-            onClick: col.sortable ? () => query.update((cur) => ({
+            class: [col.sortable && 'sortable', col.numeric && 'num'],
+            onClick: col.sortable ? () => query.set((cur) => ({
               ...cur,
               sortField: col.field,
               sortDir: cur.sortField === col.field && cur.sortDir === 'asc' ? 'desc' : 'asc'
@@ -301,73 +286,71 @@
       renderHeader(q);
       const where = (q.search || q.category !== 'all')
         ? (row) => {
-            if (q.category !== 'all' && row.data.category !== q.category) return false;
-            if (q.search) {
-              const hay = `${row.data.sku} ${row.data.name} ${row.data.category} ${row.data.status}`.toLowerCase();
-              if (!hay.includes(q.search)) return false;
-            }
+            if (q.category !== 'all' && row.category !== q.category) return false;
+            if (q.search && !`${row.sku} ${row.name} ${row.category} ${row.status}`.toLowerCase().includes(q.search)) return false;
             return true;
           }
         : undefined;
 
-      const res = await products.paginate({
+      const res = await products.get({
         where,
         sort: { field: q.sortField, dir: q.sortDir },
         page: q.page,
         pageSize: q.pageSize
       });
-      pageRows.set(res.rows);
+      pageRows = res.rows;
 
-      mw.component.render(tbody, res.rows, GridRow, {
+      render(tbody, res.rows, GridRow, {
         key: 'id',
-        empty: () => h('tr', h('td', { colspan: COLUMNS.length + 2, className: 'empty' }, 'No rows found. Click "+ Seed 500" or "+ Add Row".'))
+        empty: () => h('tr', h('td', { colspan: COLUMNS.length + 2, class: 'empty' }, 'No rows found.'))
       });
 
-      mw.element.patch(statusText, { text: `Total: ${res.total.toLocaleString()} rows` });
-      mw.element.patch(pageText, { text: `Page ${res.page} / ${res.totalPages}` });
-      mw.element.patch(prevBtn, { disabled: res.page <= 1 });
-      mw.element.patch(nextBtn, { disabled: res.page >= res.totalPages });
+      render(statusText, `Total: ${res.total.toLocaleString()} rows`);
+      render(pageText, `Page ${res.page} / ${res.totalPages}`);
+      render(prevBtn, { disabled: res.page <= 1 });
+      render(nextBtn, { disabled: res.page >= res.totalPages });
+      syncSelectAll();
     }
 
     const root = h('main',
-      h('h1', 'micro-web — Data Grid Demo'),
-      h('p', { className: 'sub' }, 'Powered by mw.state + computed, dataset, delegate, keyed render(), mw.data.collection(), batch CRUD, and data.bind({ coerce: true })'),
-      h('div', { className: 'bar' },
+      h('h1', 'micro-web v1 — Data Grid Demo'),
+      h('p', { class: 'sub' }, 'Flat records, single render(), event delegation, keyed rows, and batch CRUD'),
+      h('div', { class: 'bar' },
         h('input', {
           type: 'search',
           placeholder: 'Search SKU / Product...',
           style: { flex: 1, minWidth: 160 },
-          onInput: (e) => query.update((q) => ({ ...q, search: e.target.value.trim().toLowerCase(), page: 1 }))
+          onInput: (e) => query.set((q) => ({ ...q, search: e.target.value.trim().toLowerCase(), page: 1 }))
         }),
         h('select', {
-          onChange: (e) => query.update((q) => ({ ...q, category: e.target.value, page: 1 }))
+          onChange: (e) => query.set((q) => ({ ...q, category: e.target.value, page: 1 }))
         }, h('option', { value: 'all' }, 'All Categories'), ['Frontend', 'Backend', 'DevOps', 'Design'].map((c) => h('option', { value: c }, c))),
         h('select', {
           value: '10',
-          onChange: (e) => query.update((q) => ({ ...q, pageSize: Number(e.target.value), page: 1 }))
+          onChange: (e) => query.set((q) => ({ ...q, pageSize: Number(e.target.value), page: 1 }))
         }, [10, 25, 50].map((n) => h('option', { value: String(n) }, `${n} / page`))),
-        h('button', { onClick: () => showAdd.update((v) => !v) }, '+ Add Row'),
-        h('button', { className: 'ghost', onClick: () => seedRows(500) }, '+ Seed 500'),
+        h('button', { onClick: () => showAdd.set((v) => !v) }, '+ Add Row'),
+        h('button', { class: 'ghost', onClick: () => seedRows(500) }, '+ Seed 500'),
         bulkDelBtn,
-        h('button', { className: 'ghost', onClick: () => { selectedIds.set(new Set()); products.clear(); } }, 'Clear')
+        h('button', { class: 'ghost', onClick: () => { selectedIds.set(new Set()); products.clear(); } }, 'Clear')
       ),
       addForm,
-      h('div', { className: 'card' },
-        h('div', { className: 'scroll' }, h('table', h('thead', theadRow), tbody)),
-        h('div', { className: 'footer' },
-          h('div', { style: { display: 'flex', gap: 10, alignItems: 'center' } }, statusText, opBadge),
+      h('div', { class: 'card' },
+        h('div', { class: 'scroll' }, h('table', h('thead', theadRow), tbody)),
+        h('div', { class: 'footer' },
+          statusText,
           h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } }, prevBtn, pageText, nextBtn)
         )
       ),
       toastHost
     );
 
-    query.subscribe(() => refresh(), root);
-    products.onChange(() => refresh(), root);
-    mw.component.mount(root, document.getElementById('app'));
+    query.on(refresh, root);
+    products.on(refresh, root);
+    render(document.getElementById('app'), root);
 
     (async () => {
-      if ((await products.count()) === 0) await seedRows(12, true);
+      if ((await products.get()).length === 0) await seedRows(12, true);
       else await refresh();
     })();
   </script>

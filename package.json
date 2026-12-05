@@ -1,17 +1,9 @@
 {
   "name": "micro-web",
-  "version": "0.5.0",
-  "description": "Zero-dependency micro UI & CRUD interface library (mw.element, mw.event, mw.component, mw.state, mw.data)",
+  "version": "1.0.0",
+  "description": "Ultra-simple, zero-dependency Vanilla JS UI & CRUD library (mw.element, mw.component, mw.event, mw.state, mw.data)",
   "author": "pariad84",
   "license": "MIT",
-  "homepage": "https://github.com/pariad84/micro-web#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/pariad84/micro-web.git"
-  },
-  "bugs": {
-    "url": "https://github.com/pariad84/micro-web/issues"
-  },
   "keywords": [
     "micro",
     "vanilla-js",
@@ -19,8 +11,7 @@
     "dom",
     "ui",
     "crud",
-    "component",
-    "event-bus",
+    "state",
     "localstorage"
   ],
   "engines": {
