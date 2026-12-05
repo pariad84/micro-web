@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>micro-web — Todo CRUD Demo</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, sans-serif; color: #1f2937; background: #f8fafc; }
+    body { max-width: 560px; margin: 40px auto; padding: 0 16px; }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    .sub { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
+    form { display: flex; gap: 8px; margin-bottom: 16px; }
+    input[type="text"], select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+    input[type="text"] { flex: 1; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #e2e8f0; color: #334155; }
+    button.danger { background: #ef4444; }
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; }
+    li.done span { text-decoration: line-through; color: #94a3b8; }
+    li span { flex: 1; }
+    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.85rem; color: #475569; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../mw.js"></script>
+  <script>
+    const { h } = mw.element;
+
+    mw.data.configure({ storagePrefix: 'mw-demo:' });
+
+    mw.component.define('todo-row', ({ item }) => {
+      const done = Boolean(item.data.done);
+      return h('li', { className: done ? 'done' : '' },
+        h('input', {
+          attrs: { type: 'checkbox' },
+          props: { checked: done },
+          event: {
+            change: (e) => mw.data.update({
+              key: 'todos',
+              id: item.id,
+              data: { done: e.target.checked }
+            })
+          }
+        }),
+        h('span', item.data.title),
+        h('em', { className: 'badge' }, item.data.priority || 'normal'),
+        h('button', {
+          className: 'danger',
+          event: { click: () => mw.data.delete({ key: 'todos', id: item.id }) }
+        }, 'Delete')
+      );
+    });
+
+    const form = h('form', {
+      event: {
+        submit: async (e) => {
+          e.preventDefault();
+          const values = mw.data.bind.get(form);
+          const title = (values.title || '').trim();
+          if (!title) return;
+          await mw.data.insert({
+            key: 'todos',
+            data: { title, priority: values.priority || 'normal', done: false }
+          });
+          mw.data.bind.reset(form);
+        }
+      }
+    },
+      h('input', { attrs: { type: 'text', name: 'title', placeholder: 'Add a task...' } }),
+      h('select', { attrs: { name: 'priority' } },
+        h('option', { value: 'normal' }, 'Normal'),
+        h('option', { value: 'high' }, 'High'),
+        h('option', { value: 'low' }, 'Low')
+      ),
+      h('button', { attrs: { type: 'submit' } }, 'Add')
+    );
+
+    const counter = h('span', '0 items');
+    const list = h('ul');
+
+    const root = h('main',
+      h('h1', 'micro-web Todo Demo'),
+      h('p', { className: 'sub' }, 'Zero-dependency CRUD with mw.element.h, mw.component, mw.event, and mw.data'),
+      form,
+      h('div', { className: 'toolbar' },
+        counter,
+        h('button', {
+          className: 'secondary',
+          event: { click: () => mw.data.clear({ key: 'todos' }) }
+        }, 'Clear All')
+      ),
+      list
+    );
+
+    async function refresh() {
+      const rows = await mw.data.select({ key: 'todos', query: { sort: '-id' } });
+      mw.element.patch(counter, { text: rows.length + ' items' });
+      mw.component.render(list, rows, 'todo-row');
+    }
+
+    mw.event.on({ name: 'data:todos', handler: refresh, owner: root });
+    mw.component.mount(root, document.getElementById('app'));
+    refresh();
+  </script>
+</body>
+</html>

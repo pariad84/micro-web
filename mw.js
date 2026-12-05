@@ -1,0 +1,1410 @@
+/**
+ * mw.js v0.2.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
+ * Core modules: mw.element, mw.event, mw.component, mw.data (Built-in localStorage + Memory Fallback)
+ */
+
+/**
+ * @typedef {Object} ElementOptions
+ * @property {string} [tagName] - HTML/SVG tag name to create (required for create)
+ * @property {string} [namespace] - Namespace URI (auto-assigned for <svg> and inherited by children)
+ * @property {string} [className] - Shorthand for the element's class attribute
+ * @property {Object.<string, string|number|boolean|null|undefined>} [attrs] - HTML/SVG attributes (boolean false/null omitted or removed on patch; aria-* booleans kept as strings; blocks javascript:/vbscript:/data:text/html in URL attrs, inline on* handlers, and srcdoc)
+ * @property {Object.<string, string|number|null|undefined|false>} [style] - Inline styles ('--x' and kebab-case use setProperty; false/null removed on patch; numeric camelCase values get 'px' unless unitless)
+ * @property {Object.<string, *>} [props] - Arbitrary DOM properties (checked, disabled, htmlFor, innerHTML, etc.). Note: innerHTML is not escaped and skips child cleanup/onDestroy — use only with trusted static markup
+ * @property {string|number|boolean|null} [text] - textContent value (clears managed children on patch; null/false clears text)
+ * @property {string|number|null} [value] - Form control value (applied after children are appended)
+ * @property {Object.<string, EventListener|{handler: EventListener, options: (boolean|AddEventListenerOptions)}>} [event] - Event listener map (replaces previously attached option listeners on patch)
+ * @property {Array<Node|ElementOptions|string|number|Array|false|null|undefined>} [children] - Child nodes/descriptors (nested arrays allowed; on patch, unretained children are cleaned up and newly added children fire onMount if connected)
+ * @property {function(HTMLElement|SVGElement): void} [ref] - Callback receiving the created/patched element
+ * @property {Node} [parent] - Parent node to append to (plain appendChild; use mw.component.mount to trigger onMount)
+ */
+
+/**
+ * @typedef {Object} EventSubscribeOptions
+ * @property {string} name - Event name (trailing '*' acts as prefix wildcard e.g. 'data:*', '*' matches all)
+ * @property {function(*, string): void} handler - Listener callback (payload, actual event name)
+ * @property {Node} [owner] - Owner DOM node for automatic unsubscribe on destroy/clear (not cleaned up if removed outside mw.component)
+ */
+
+/**
+ * @typedef {Object} QueryOptions
+ * @property {Object|function(Object): boolean} [where] - Exact field-match object or row predicate function
+ * @property {string|{field: string, dir: ('asc'|'desc')}} [sort] - 'field' | '-field' | {field, dir} (empty values sort last; strings use numeric collation)
+ * @property {number} [offset]
+ * @property {number} [limit]
+ */
+
+/**
+ * @typedef {Object} DataOptions
+ * @property {string} key - Data resource key (required, non-empty string)
+ * @property {string|number} [id] - Target record ID
+ * @property {*} [data] - Record payload to insert or update
+ * @property {boolean} [replace] - Replace entire data object instead of shallow merge on update
+ * @property {boolean} [silent] - Suppress 'data:<key>' event on success (failures still emit 'error:data')
+ * @property {QueryOptions} [query] - Query options for select
+ */
+
+/**
+ * @typedef {Object} DataConfig
+ * @property {string} [storagePrefix] - Built-in localStorage/memoryStore key prefix (default 'mw:', set '' for unprefixed keys)
+ */
+
+/**
+ * @typedef {Object} DataAdapter
+ * @property {function(DataOptions): (Promise<*>|*)} [select] - Query records
+ * @property {function(DataOptions): (Promise<*>|*)} [insert] - Create a record
+ * @property {function(DataOptions): (Promise<*>|*)} [update] - Update a record (return null if not found to suppress event)
+ * @property {function(DataOptions): (Promise<*>|*)} [delete] - Delete a record (return null if not found to suppress event)
+ * @property {function(DataOptions): (Promise<*>|*)} [clear] - Clear all records for a key
+ */
+
+/**
+ * @typedef {Object} DataBinder
+ * @property {function(HTMLElement, *=): *} [get] - Extract bound values from a container (single checkbox returns boolean; use a custom binder for multi-checkbox groups with the same name)
+ * @property {function(HTMLElement, *, *=): HTMLElement} [set] - Populate bound elements inside a container
+ * @property {function(HTMLElement, *=): HTMLElement} [reset] - Reset bound elements inside a container
+ */
+
+(function(global) {
+    'use strict';
+
+    const VERSION = '0.2.0';
+    const isCommonJS = typeof module !== 'undefined' && module.exports;
+
+    // Guard against duplicate browser <script> loads while avoiding global pollution in CJS/ESM
+    if (!isCommonJS && global.mw && global.mw.version) {
+        return;
+    }
+
+    // =========================================================================
+    // Shared constants and stateless helpers (shared across instances)
+    // =========================================================================
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const MANAGED_SELECTOR = '[data-mw-component], [data-mw-managed]';
+    const hasOwn = Object.prototype.hasOwnProperty;
+    const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+    const numericCollator = (typeof Intl !== 'undefined' && typeof Intl.Collator === 'function')
+        ? new Intl.Collator(undefined, { numeric: true })
+        : null;
+
+    function isPlainObject(val) {
+        return val !== null && typeof val === 'object' && !Array.isArray(val);
+    }
+
+    function isDomNode(val) {
+        return typeof Node !== 'undefined' && val instanceof Node;
+    }
+
+    function isElementOptionsArg(val) {
+        return isPlainObject(val) && !isDomNode(val) && !hasOwn.call(val, 'tagName');
+    }
+
+    function compareStrings(a, b) {
+        return numericCollator
+            ? numericCollator.compare(a, b)
+            : a.localeCompare(b, undefined, { numeric: true });
+    }
+
+    function setOwnProp(obj, key, value) {
+        Object.defineProperty(obj, key, {
+            value: value,
+            writable: true,
+            enumerable: true,
+            configurable: true
+        });
+    }
+
+    function safeMerge(base, patch) {
+        const merged = {};
+        const baseKeys = Object.keys(base);
+        for (let i = 0; i < baseKeys.length; i++) {
+            const k = baseKeys[i];
+            if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
+            setOwnProp(merged, k, base[k]);
+        }
+        const patchKeys = Object.keys(patch);
+        for (let i = 0; i < patchKeys.length; i++) {
+            const k = patchKeys[i];
+            if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
+            setOwnProp(merged, k, patch[k]);
+        }
+        return merged;
+    }
+
+    function createInstance() {
+    // =========================================================================
+    // Per-instance lifecycle metadata and namespace
+    // =========================================================================
+
+    const mw = {};
+    const metaMap = new WeakMap();
+
+    function ensureMeta(el) {
+        let meta = metaMap.get(el);
+        if (!meta) {
+            meta = { cleanups: [], mountHooks: [], destroyHooks: [], mounted: false };
+            metaMap.set(el, meta);
+            if (el.setAttribute) {
+                el.setAttribute('data-mw-managed', '');
+            }
+        }
+        return meta;
+    }
+
+    function safeCall(fn, el, label) {
+        try {
+            fn(el);
+        } catch (error) {
+            console.error('[mw.component] error in ' + label + ':', error);
+        }
+    }
+
+    function triggerMount(el) {
+        const meta = el && metaMap.get(el);
+        if (!meta || meta.mounted) return;
+        meta.mounted = true;
+        meta.mountHooks.slice().forEach(function(fn) { safeCall(fn, el, 'onMount'); });
+    }
+
+    function collectMountTargets(node, out) {
+        const list = out || [];
+        if (!node) return list;
+        if (metaMap.has(node)) {
+            list.push(node);
+        }
+        if (typeof node.querySelectorAll === 'function') {
+            const children = node.querySelectorAll(MANAGED_SELECTOR);
+            for (let i = 0; i < children.length; i++) {
+                list.push(children[i]);
+            }
+        }
+        return list;
+    }
+
+    function cleanupEl(el) {
+        const meta = el && metaMap.get(el);
+        if (!meta) return;
+        metaMap.delete(el);
+
+        meta.cleanups.slice().forEach(function(fn) { safeCall(fn, el, 'cleanup'); });
+        meta.destroyHooks.slice().forEach(function(fn) { safeCall(fn, el, 'onDestroy'); });
+    }
+
+    function cleanupSubtree(target) {
+        if (!target) return;
+        if (typeof target.querySelectorAll === 'function') {
+            const children = target.querySelectorAll(MANAGED_SELECTOR);
+            for (let i = children.length - 1; i >= 0; i--) {
+                cleanupEl(children[i]);
+            }
+        }
+        cleanupEl(target);
+    }
+
+    // =========================================================================
+    // 1. mw.element — DOM creation and patching primitives
+    // =========================================================================
+
+    const UNITLESS = Object.assign(Object.create(null), {
+        opacity: 1, zIndex: 1, flex: 1, flexGrow: 1, flexShrink: 1,
+        order: 1, fontWeight: 1, lineHeight: 1, zoom: 1,
+        aspectRatio: 1, scale: 1, columnCount: 1, gridColumn: 1, gridRow: 1,
+        fillOpacity: 1, strokeOpacity: 1, strokeMiterlimit: 1
+    });
+
+    const URL_ATTRS = Object.assign(Object.create(null), {
+        href: 1, src: 1, action: 1, formaction: 1, 'xlink:href': 1, data: 1
+    });
+
+    const INLINE_EVENT_ATTR_RE = /^on[a-z]/i;
+
+    function isUnsafeUrl(value) {
+        const normalized = String(value).replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+        return normalized.indexOf('javascript:') === 0
+            || normalized.indexOf('vbscript:') === 0
+            || normalized.indexOf('data:text/html') === 0
+            || normalized.indexOf('data:application/xhtml+xml') === 0;
+    }
+
+    function applyAttrs(el, attrs, isPatch) {
+        for (const [key, value] of Object.entries(attrs)) {
+            if (value === null || value === undefined) {
+                if (isPatch) el.removeAttribute(key);
+                continue;
+            }
+            const lowerKey = key.toLowerCase();
+            if (INLINE_EVENT_ATTR_RE.test(lowerKey)) {
+                console.warn('[mw.element] blocked inline event attribute "' + key + '" (use opt.event instead)');
+                if (isPatch) el.removeAttribute(key);
+                continue;
+            }
+            if (lowerKey === 'srcdoc') {
+                console.warn('[mw.element] blocked unsafe "srcdoc" attribute');
+                if (isPatch) el.removeAttribute(key);
+                continue;
+            }
+            if (typeof value === 'boolean') {
+                if (lowerKey.indexOf('aria-') === 0) {
+                    el.setAttribute(key, String(value));
+                } else if (value) {
+                    el.setAttribute(key, '');
+                } else if (isPatch) {
+                    el.removeAttribute(key);
+                }
+                continue;
+            }
+            if (URL_ATTRS[lowerKey] && isUnsafeUrl(value)) {
+                console.warn('[mw.element] blocked unsafe URL in "' + key + '"');
+                if (isPatch) el.removeAttribute(key);
+                continue;
+            }
+            el.setAttribute(key, String(value));
+        }
+    }
+
+    function applyStyles(el, style, isPatch) {
+        for (const [key, value] of Object.entries(style)) {
+            if (value === false || value === null || value === undefined) {
+                if (isPatch) {
+                    if (key.indexOf('-') !== -1) el.style.removeProperty(key);
+                    else el.style[key] = '';
+                }
+                continue;
+            }
+            if (key.indexOf('-') !== -1) {
+                el.style.setProperty(key, String(value));
+            } else {
+                el.style[key] = (typeof value === 'number' && value !== 0 && !UNITLESS[key])
+                    ? value + 'px' : value;
+            }
+        }
+    }
+
+    function applyEvents(el, eventMap, isPatch) {
+        const meta = ensureMeta(el);
+        if (!meta.eventOffs) {
+            meta.eventOffs = [];
+            meta.cleanups.push(function() {
+                meta.eventOffs.forEach(function(f) { f(); });
+                meta.eventOffs = [];
+            });
+        }
+        if (isPatch) {
+            meta.eventOffs.forEach(function(f) { f(); });
+            meta.eventOffs = [];
+        }
+        for (const [type, spec] of Object.entries(eventMap)) {
+            const handler = typeof spec === 'function' ? spec : spec && spec.handler;
+            const options = typeof spec === 'function' ? undefined : spec && spec.options;
+            if (typeof handler !== 'function') continue;
+            el.addEventListener(type, handler, options);
+            meta.eventOffs.push(function() {
+                el.removeEventListener(type, handler, options);
+            });
+        }
+    }
+
+    function appendChildOf(el, child, ns) {
+        if (child === null || child === undefined || child === false || child === true) return;
+        if (Array.isArray(child)) {
+            child.forEach(function(c) { appendChildOf(el, c, ns); });
+        } else if (isDomNode(child)) {
+            el.appendChild(child);
+        } else if (typeof child === 'string' || typeof child === 'number') {
+            el.appendChild(document.createTextNode(String(child)));
+        } else if (typeof child === 'object' && child.tagName) {
+            el.appendChild(buildElement(child, ns));
+        }
+    }
+
+    function collectRetainedNodes(parent, children, set) {
+        if (!Array.isArray(children)) return;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            if (Array.isArray(child)) {
+                collectRetainedNodes(parent, child, set);
+            } else if (isDomNode(child) && child !== parent
+                && typeof parent.contains === 'function' && parent.contains(child)) {
+                set.add(child);
+            }
+        }
+    }
+
+    function isNodeRetained(node, retainedSet) {
+        for (const kept of retainedSet) {
+            if (kept === node || (typeof kept.contains === 'function' && kept.contains(node))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearUnretainedChildren(parent, retainedSet) {
+        if (retainedSet.size === 0) {
+            mw.component.clear(parent);
+            return;
+        }
+        if (typeof parent.querySelectorAll === 'function') {
+            const children = parent.querySelectorAll(MANAGED_SELECTOR);
+            for (let i = children.length - 1; i >= 0; i--) {
+                if (!isNodeRetained(children[i], retainedSet)) {
+                    cleanupEl(children[i]);
+                }
+            }
+        }
+        while (parent.firstChild) {
+            parent.removeChild(parent.firstChild);
+        }
+    }
+
+    function applyElementOptions(el, opt, ns, isPatch) {
+        // When patching children or text, clean up removed managed descendants first
+        // while preserving any existing descendant nodes reused in opt.children
+        if (isPatch && (Array.isArray(opt.children) || opt.text !== undefined)) {
+            const retained = new Set();
+            if (Array.isArray(opt.children)) {
+                collectRetainedNodes(el, opt.children, retained);
+            }
+            clearUnretainedChildren(el, retained);
+        }
+
+        if (opt.className !== undefined) el.setAttribute('class', opt.className || '');
+        if (opt.attrs) applyAttrs(el, opt.attrs, isPatch);
+        if (opt.style) applyStyles(el, opt.style, isPatch);
+        if (opt.props) {
+            for (const [key, value] of Object.entries(opt.props)) {
+                const lowerKey = key.toLowerCase();
+                if (lowerKey === 'srcdoc') {
+                    console.warn('[mw.element] blocked unsafe "srcdoc" prop');
+                    continue;
+                }
+                if (URL_ATTRS[lowerKey] && value !== null && value !== undefined && isUnsafeUrl(value)) {
+                    console.warn('[mw.element] blocked unsafe URL in prop "' + key + '"');
+                    continue;
+                }
+                el[key] = value;
+            }
+        }
+        if (opt.text !== undefined && opt.text !== null && opt.text !== false) {
+            el.textContent = String(opt.text);
+        }
+        if (Array.isArray(opt.children)) {
+            appendChildOf(el, opt.children, ns);
+            if (isPatch && el.isConnected && typeof el.querySelectorAll === 'function') {
+                const mounted = el.querySelectorAll(MANAGED_SELECTOR);
+                for (let i = 0; i < mounted.length; i++) {
+                    triggerMount(mounted[i]);
+                }
+            }
+        }
+        if (opt.value !== undefined) el.value = opt.value === null ? '' : opt.value;
+        if (opt.event) applyEvents(el, opt.event, isPatch);
+        if (typeof opt.ref === 'function') opt.ref(el);
+    }
+
+    function buildElement(opt, inheritedNs) {
+        if (!opt || !opt.tagName) {
+            throw new Error('mw.element.create needs a tagName');
+        }
+        const ns = opt.namespace || (opt.tagName === 'svg' ? SVG_NS : inheritedNs) || null;
+        const el = ns
+            ? document.createElementNS(ns, opt.tagName)
+            : document.createElement(opt.tagName);
+
+        applyElementOptions(el, opt, ns, false);
+
+        if (opt.parent) {
+            opt.parent.appendChild(el);
+        }
+        return el;
+    }
+
+    mw.element = {
+        /**
+         * Create a DOM or SVG element.
+         * @param {ElementOptions} [opt]
+         * @returns {HTMLElement|SVGElement}
+         */
+        create: function(opt = {}) {
+            return buildElement(opt, null);
+        },
+
+        /**
+         * Create a DOM element using concise hyperscript syntax.
+         * Example: mw.element.h('div', { className: 'card' }, mw.element.h('h2', 'Title'), 'Body')
+         * @param {string} tagName
+         * @param {ElementOptions|*} [propsOrChild]
+         * @param {...*} restChildren
+         * @returns {HTMLElement|SVGElement}
+         */
+        h: function(tagName, propsOrChild) {
+            const extraChildren = [];
+            for (let i = 2; i < arguments.length; i++) {
+                extraChildren.push(arguments[i]);
+            }
+            let opt;
+            if (isElementOptionsArg(propsOrChild)) {
+                opt = Object.assign({}, propsOrChild, { tagName: tagName });
+                if (extraChildren.length > 0) {
+                    opt.children = Array.isArray(propsOrChild.children)
+                        ? propsOrChild.children.concat(extraChildren)
+                        : extraChildren;
+                }
+            } else if (arguments.length >= 2) {
+                opt = { tagName: tagName, children: [propsOrChild].concat(extraChildren) };
+            } else {
+                opt = { tagName: tagName };
+            }
+            return buildElement(opt, null);
+        },
+
+        /**
+         * Patch an existing DOM element's class, attrs, style, text, children, or events.
+         * Unretained managed children are cleaned up on text/children replacement,
+         * and newly added children fire onMount when connected to the document.
+         * Passing `event` replaces all listeners previously attached via element options.
+         * @param {HTMLElement|SVGElement} el
+         * @param {ElementOptions} [opt]
+         * @returns {HTMLElement|SVGElement}
+         */
+        patch: function(el, opt = {}) {
+            if (!el) return el;
+            const ns = el.namespaceURI === SVG_NS ? SVG_NS : null;
+            applyElementOptions(el, opt || {}, ns, true);
+            return el;
+        }
+    };
+
+    // =========================================================================
+    // 2. mw.event — Pub/Sub event bus
+    // =========================================================================
+
+    const exactHandlers = new Map();
+    const wildcardHandlers = new Map();
+    let listenerSeq = 0;
+
+    function isWildcardPattern(name) {
+        return name.charAt(name.length - 1) === '*';
+    }
+
+    function getHandlerStore(name) {
+        return isWildcardPattern(name) ? wildcardHandlers : exactHandlers;
+    }
+
+    mw.event = {
+        debug: false,
+
+        /**
+         * @param {EventSubscribeOptions} [opt]
+         * @returns {function(): void}
+         */
+        on: function(opt = {}) {
+            const safeOpt = opt || {};
+            if (typeof safeOpt.name !== 'string' || safeOpt.name === '') {
+                throw new Error('mw.event.on needs a name');
+            }
+            if (typeof safeOpt.handler !== 'function') {
+                throw new Error('mw.event.on needs a handler function');
+            }
+
+            const store = getHandlerStore(safeOpt.name);
+            if (!store.has(safeOpt.name)) {
+                store.set(safeOpt.name, []);
+            }
+
+            const entry = {
+                handler: safeOpt.handler,
+                detachOwner: null,
+                active: true,
+                seq: ++listenerSeq
+            };
+            store.get(safeOpt.name).push(entry);
+
+            let ownerMeta = isDomNode(safeOpt.owner) ? ensureMeta(safeOpt.owner) : null;
+
+            const detachOwner = function() {
+                if (!ownerMeta) return;
+                const cIdx = ownerMeta.cleanups.indexOf(off);
+                if (cIdx !== -1) ownerMeta.cleanups.splice(cIdx, 1);
+                ownerMeta = null;
+            };
+
+            const off = function() {
+                entry.active = false;
+                const list = store.get(safeOpt.name);
+                if (list) {
+                    const idx = list.indexOf(entry);
+                    if (idx !== -1) list.splice(idx, 1);
+                    if (list.length === 0) store.delete(safeOpt.name);
+                }
+                detachOwner();
+            };
+
+            entry.detachOwner = detachOwner;
+
+            if (ownerMeta) {
+                ownerMeta.cleanups.push(off);
+            }
+            return off;
+        },
+
+        /**
+         * @param {EventSubscribeOptions} [opt]
+         * @returns {function(): void}
+         */
+        once: function(opt = {}) {
+            const safeOpt = opt || {};
+            if (typeof safeOpt.handler !== 'function') {
+                throw new Error('mw.event.once needs a handler function');
+            }
+            let off = null;
+            const wrapped = function(data, name) {
+                if (off) off();
+                safeOpt.handler(data, name);
+            };
+            wrapped.original = safeOpt.handler;
+            off = mw.event.on({
+                name: safeOpt.name,
+                owner: safeOpt.owner,
+                handler: wrapped
+            });
+            return off;
+        },
+
+        /**
+         * Unsubscribe a specific handler, or all listeners for `name` when `handler` is omitted.
+         * @param {{ name: string, handler?: function(*, string): void }} [opt]
+         */
+        off: function(opt = {}) {
+            const safeOpt = opt || {};
+            if (typeof safeOpt.name !== 'string' || safeOpt.name === '') return;
+
+            const store = getHandlerStore(safeOpt.name);
+            const list = store.get(safeOpt.name);
+            if (!list) return;
+
+            if (safeOpt.handler === undefined) {
+                for (let i = 0; i < list.length; i++) {
+                    list[i].active = false;
+                    if (list[i].detachOwner) list[i].detachOwner();
+                }
+                store.delete(safeOpt.name);
+                return;
+            }
+
+            const rest = [];
+            for (let i = 0; i < list.length; i++) {
+                const entry = list[i];
+                if (entry.handler === safeOpt.handler || entry.handler.original === safeOpt.handler) {
+                    entry.active = false;
+                    if (entry.detachOwner) entry.detachOwner();
+                } else {
+                    rest.push(entry);
+                }
+            }
+            if (rest.length === 0) {
+                store.delete(safeOpt.name);
+            } else {
+                store.set(safeOpt.name, rest);
+            }
+        },
+
+        /**
+         * @param {string} name
+         * @param {*} [data]
+         */
+        emit: function(name, data) {
+            if (typeof name !== 'string' || name === '') return;
+
+            const exactList = exactHandlers.get(name);
+            const hasExact = Boolean(exactList && exactList.length > 0);
+            let targets = hasExact ? exactList.slice() : [];
+            let matchedBuckets = hasExact ? 1 : 0;
+
+            if (wildcardHandlers.size > 0) {
+                wildcardHandlers.forEach(function(list, pattern) {
+                    const prefix = pattern.slice(0, -1);
+                    if (name.indexOf(prefix) === 0 && list.length > 0) {
+                        matchedBuckets++;
+                        for (let i = 0; i < list.length; i++) {
+                            targets.push(list[i]);
+                        }
+                    }
+                });
+                if (matchedBuckets > 1) {
+                    targets.sort(function(a, b) { return a.seq - b.seq; });
+                }
+            }
+
+            if (mw.event.debug) {
+                console.log('[mw.event] ' + name + ' (' + targets.length + ' listeners)', data);
+            }
+
+            for (let i = 0; i < targets.length; i++) {
+                const entry = targets[i];
+                if (!entry.active) continue;
+                try {
+                    entry.handler(data, name);
+                } catch (error) {
+                    console.error('[mw.event] error in listener for "' + name + '":', error);
+                }
+            }
+        },
+
+        reset: function() {
+            const clearStore = function(store) {
+                store.forEach(function(list) {
+                    list.forEach(function(entry) {
+                        entry.active = false;
+                        if (entry.detachOwner) entry.detachOwner();
+                    });
+                });
+                store.clear();
+            };
+            clearStore(exactHandlers);
+            clearStore(wildcardHandlers);
+        }
+    };
+
+    // =========================================================================
+    // 3. mw.component — Component registry and lifecycle
+    // =========================================================================
+
+    const definitions = Object.create(null);
+
+    mw.component = {
+        /**
+         * Register a component factory.
+         * @param {string} name
+         * @param {function(Object): (HTMLElement|SVGElement)} factory
+         */
+        define: function(name, factory) {
+            if (typeof name !== 'string' || name === '') {
+                throw new Error('mw.component.define needs a name');
+            }
+            if (typeof factory !== 'function') {
+                throw new Error('mw.component.define needs a factory function');
+            }
+            definitions[name] = factory;
+        },
+
+        /**
+         * Look up a registered component factory.
+         * @param {string} name
+         * @returns {(function(Object): (HTMLElement|SVGElement))|undefined}
+         */
+        get: function(name) {
+            return definitions[name];
+        },
+
+        /**
+         * Unregister a component definition by name.
+         * @param {string} name
+         */
+        undefine: function(name) {
+            delete definitions[name];
+        },
+
+        /**
+         * Clear all registered component definitions.
+         */
+        reset: function() {
+            const names = Object.keys(definitions);
+            for (let i = 0; i < names.length; i++) {
+                delete definitions[names[i]];
+            }
+        },
+
+        create: function(opt = {}) {
+            const safeOpt = opt || {};
+            const factory = definitions[safeOpt.name];
+            if (!factory) {
+                throw new Error('mw.component: unknown component "' + safeOpt.name + '"');
+            }
+
+            const componentOpt = Object.assign({}, safeOpt, { parent: null });
+            const el = factory(componentOpt);
+            if (!el || !isDomNode(el)) {
+                throw new Error('mw.component: factory "' + safeOpt.name + '" must return a DOM Node');
+            }
+            ensureMeta(el);
+            if (el.setAttribute) {
+                el.setAttribute('data-mw-component', safeOpt.name);
+            }
+
+            if (safeOpt.parent) {
+                mw.component.mount(el, safeOpt.parent);
+            }
+            return el;
+        },
+
+        onMount: function(el, fn) {
+            if (!el || !isDomNode(el)) {
+                throw new Error('mw.component.onMount needs a DOM Node');
+            }
+            if (typeof fn !== 'function') {
+                throw new Error('mw.component.onMount needs a callback function');
+            }
+            const meta = ensureMeta(el);
+            if (meta.mounted) {
+                safeCall(fn, el, 'onMount');
+            } else {
+                meta.mountHooks.push(fn);
+            }
+            return el;
+        },
+
+        onDestroy: function(el, fn) {
+            if (!el || !isDomNode(el)) {
+                throw new Error('mw.component.onDestroy needs a DOM Node');
+            }
+            if (typeof fn !== 'function') {
+                throw new Error('mw.component.onDestroy needs a callback function');
+            }
+            ensureMeta(el).destroyHooks.push(fn);
+            return el;
+        },
+
+        mount: function(target, parent) {
+            if (!target || !parent) return target;
+
+            const mountTargets = collectMountTargets(target);
+            parent.appendChild(target);
+
+            if (parent.isConnected) {
+                for (let i = 0; i < mountTargets.length; i++) {
+                    triggerMount(mountTargets[i]);
+                }
+            }
+            return target;
+        },
+
+        destroy: function(target) {
+            if (!target) return;
+
+            cleanupSubtree(target);
+
+            if (target.parentNode) {
+                target.parentNode.removeChild(target);
+            }
+        },
+
+        swap: function(oldEl, newEl) {
+            if (!oldEl || !newEl) return newEl || null;
+            if (oldEl === newEl) return oldEl;
+
+            const parent = oldEl.parentNode;
+
+            // If newEl is a descendant of oldEl, detach it before cleaning up oldEl's subtree
+            if (typeof oldEl.contains === 'function' && oldEl.contains(newEl) && newEl.parentNode) {
+                newEl.parentNode.removeChild(newEl);
+            }
+
+            cleanupSubtree(oldEl);
+
+            if (parent) {
+                const mountTargets = collectMountTargets(newEl);
+                parent.replaceChild(newEl, oldEl);
+
+                if (parent.isConnected) {
+                    for (let i = 0; i < mountTargets.length; i++) {
+                        triggerMount(mountTargets[i]);
+                    }
+                }
+            }
+            return newEl;
+        },
+
+        clear: function(parent) {
+            if (!parent) return;
+
+            if (typeof parent.querySelectorAll === 'function') {
+                const children = parent.querySelectorAll(MANAGED_SELECTOR);
+                for (let i = children.length - 1; i >= 0; i--) {
+                    cleanupEl(children[i]);
+                }
+            }
+            while (parent.firstChild) {
+                parent.removeChild(parent.firstChild);
+            }
+        },
+
+        replaceChildren: function(parent, nodes) {
+            if (!parent) return parent;
+            mw.component.clear(parent);
+
+            const list = nodes || [];
+            if (list.length === 0) return parent;
+
+            const frag = document.createDocumentFragment();
+            const mountTargets = [];
+            for (let i = 0; i < list.length; i++) {
+                const node = list[i];
+                if (!node) continue;
+                collectMountTargets(node, mountTargets);
+                frag.appendChild(node);
+            }
+
+            parent.appendChild(frag);
+            if (parent.isConnected) {
+                for (let i = 0; i < mountTargets.length; i++) {
+                    triggerMount(mountTargets[i]);
+                }
+            }
+            return parent;
+        },
+
+        render: function(parent, items, name, extra) {
+            if (!parent) return [];
+            mw.component.clear(parent);
+
+            const list = items || [];
+            if (list.length === 0) return [];
+
+            const frag = document.createDocumentFragment();
+            const created = [];
+            const mountTargets = [];
+
+            for (let i = 0; i < list.length; i++) {
+                const el = mw.component.create(
+                    Object.assign({}, extra, { name: name, item: list[i], index: i, parent: null })
+                );
+                collectMountTargets(el, mountTargets);
+                frag.appendChild(el);
+                created.push(el);
+            }
+
+            parent.appendChild(frag);
+            if (parent.isConnected) {
+                for (let i = 0; i < mountTargets.length; i++) {
+                    triggerMount(mountTargets[i]);
+                }
+            }
+            return created;
+        }
+    };
+
+    // =========================================================================
+    // 4. mw.data — Built-in localStorage (memory fallback), adapters & DOM binder
+    // =========================================================================
+
+    const BIND_SELECTOR = '[data-mw-bind], input[name], select[name], textarea[name]';
+    const IGNORED_INPUT_TYPES = Object.assign(Object.create(null), {
+        button: 1, submit: 1, reset: 1, image: 1
+    });
+
+    /** @type {DataAdapter|null} */
+    let customDefaultAdapter = null;
+    /** @type {Object.<string, DataAdapter>} */
+    const keyAdapters = Object.create(null);
+
+    let storagePrefix = 'mw:';
+    const memoryStore = new Map();
+    let storageChecked = false;
+    let canUseLocal = false;
+
+    function storageKey(key) {
+        return storagePrefix + key;
+    }
+
+    function checkLocalStorage() {
+        if (storageChecked) return canUseLocal;
+        storageChecked = true;
+        try {
+            const testKey = '__mw_storage_test__';
+            localStorage.setItem(testKey, '1');
+            localStorage.removeItem(testKey);
+            canUseLocal = true;
+        } catch (error) {
+            canUseLocal = false;
+            console.warn('[mw.data] localStorage unavailable (' + (error && error.name) + '), falling back to in-memory storage');
+        }
+        return canUseLocal;
+    }
+
+    function storageGet(key) {
+        const k = storageKey(key);
+        if (checkLocalStorage()) return localStorage.getItem(k);
+        return memoryStore.has(k) ? memoryStore.get(k) : null;
+    }
+
+    function storageSet(key, value) {
+        const k = storageKey(key);
+        if (checkLocalStorage()) localStorage.setItem(k, value);
+        else memoryStore.set(k, value);
+    }
+
+    function storageRemove(key) {
+        const k = storageKey(key);
+        if (checkLocalStorage()) localStorage.removeItem(k);
+        else memoryStore.delete(k);
+    }
+
+    function hasId(value) {
+        return value !== undefined && value !== null;
+    }
+
+    function sameId(a, b) {
+        return hasId(a) && hasId(b) && String(a) === String(b);
+    }
+
+    function maxId(rows) {
+        return rows.reduce(function(max, row) {
+            const id = row && Number(row.id);
+            return Number.isFinite(id) ? Math.max(max, id) : max;
+        }, 0);
+    }
+
+    function getField(row, field) {
+        if (field === 'id') return row.id;
+        return isPlainObject(row.data) && hasOwn.call(row.data, field) ? row.data[field] : undefined;
+    }
+
+    function isEmptySortValue(v) {
+        return v === undefined || v === null || (typeof v === 'number' && Number.isNaN(v));
+    }
+
+    function compareSortValues(a, b) {
+        if (typeof a === 'number' && typeof b === 'number') {
+            return a < b ? -1 : (a > b ? 1 : 0);
+        }
+        if (typeof a === 'boolean' && typeof b === 'boolean') {
+            return (a ? 1 : 0) - (b ? 1 : 0);
+        }
+        if (a instanceof Date && b instanceof Date) {
+            return a.getTime() - b.getTime();
+        }
+        if (typeof a === 'string' && typeof b === 'string') {
+            return compareStrings(a, b);
+        }
+        return compareStrings(String(a), String(b));
+    }
+
+    function applyQuery(rows, query) {
+        let out = rows;
+        const where = query.where;
+        if (typeof where === 'function') {
+            out = out.filter(where);
+        } else if (isPlainObject(where)) {
+            const fields = Object.keys(where);
+            out = out.filter(function(row) {
+                return fields.every(function(field) { return getField(row, field) === where[field]; });
+            });
+        }
+
+        let sort = query.sort;
+        if (sort) {
+            if (typeof sort === 'string') {
+                sort = sort.charAt(0) === '-'
+                    ? { field: sort.slice(1), dir: 'desc' }
+                    : { field: sort, dir: 'asc' };
+            }
+            const sign = sort.dir === 'desc' ? -1 : 1;
+            out = out.slice().sort(function(x, y) {
+                const a = getField(x, sort.field);
+                const b = getField(y, sort.field);
+                const an = isEmptySortValue(a);
+                const bn = isEmptySortValue(b);
+                if (an || bn) return an && bn ? 0 : (an ? 1 : -1);
+                return sign * compareSortValues(a, b);
+            });
+        }
+
+        if (query.offset !== undefined || query.limit !== undefined) {
+            const start = Math.max(0, Number(query.offset) || 0);
+            const end = query.limit === undefined
+                ? undefined
+                : start + Math.max(0, Number(query.limit) || 0);
+            out = out.slice(start, end);
+        }
+        return out;
+    }
+
+    function readLocal(key) {
+        const raw = storageGet(key);
+        if (raw === null) return { seq: 0, rows: [] };
+
+        let stored;
+        try {
+            stored = JSON.parse(raw);
+        } catch (error) {
+            try { storageSet(key + ':corrupt', raw); } catch (ignore) {}
+            throw new Error('mw.data: "' + key + '" is not valid JSON (backed up to "' + storageKey(key + ':corrupt') + '")');
+        }
+
+        const rows = Array.isArray(stored) ? stored : (stored && Array.isArray(stored.rows) ? stored.rows : null);
+        if (!rows) {
+            try { storageSet(key + ':corrupt', raw); } catch (ignore) {}
+            throw new Error('mw.data: "' + key + '" has invalid store shape (backed up to "' + storageKey(key + ':corrupt') + '")');
+        }
+
+        const seq = Math.max(Number(stored && stored.seq) || 0, maxId(rows));
+        return { seq: seq, rows: rows };
+    }
+
+    function writeLocal(key, store) {
+        storageSet(key, JSON.stringify(store));
+    }
+
+    const builtinAdapter = {
+        select: function(opt = {}) {
+            const rows = readLocal(opt.key).rows;
+            if (hasId(opt.id)) {
+                return rows.find(function(row) { return sameId(row.id, opt.id); }) || null;
+            }
+            return opt.query ? applyQuery(rows, opt.query) : rows;
+        },
+
+        insert: function(opt = {}) {
+            const store = readLocal(opt.key);
+            const row = { id: store.seq + 1, data: opt.data };
+            store.seq = row.id;
+            store.rows.push(row);
+            writeLocal(opt.key, store);
+            return row;
+        },
+
+        update: function(opt = {}) {
+            const store = readLocal(opt.key);
+            const row = store.rows.find(function(candidate) { return sameId(candidate.id, opt.id); });
+            if (!row) return null;
+
+            if (!opt.replace && isPlainObject(row.data) && isPlainObject(opt.data)) {
+                row.data = safeMerge(row.data, opt.data);
+            } else {
+                row.data = opt.data;
+            }
+            writeLocal(opt.key, store);
+            return row;
+        },
+
+        delete: function(opt = {}) {
+            const store = readLocal(opt.key);
+            const row = store.rows.find(function(candidate) { return sameId(candidate.id, opt.id); });
+            if (!row) return null;
+
+            store.rows = store.rows.filter(function(candidate) { return candidate !== row; });
+            writeLocal(opt.key, store);
+            return row;
+        },
+
+        clear: function(opt = {}) {
+            storageRemove(opt.key);
+            return true;
+        }
+    };
+
+    function resolveAdapter(key, method) {
+        const candidates = [keyAdapters[key], customDefaultAdapter, builtinAdapter];
+        for (let i = 0; i < candidates.length; i++) {
+            const adapter = candidates[i];
+            if (adapter && typeof adapter[method] === 'function') {
+                return adapter[method].bind(adapter);
+            }
+        }
+        throw new Error('mw.data: no implementation found for "' + method + '"');
+    }
+
+    /** @type {Array<function({ action: string, key: string, opt: DataOptions }, function(): Promise<*>): Promise<*>>} */
+    const interceptors = [];
+
+    async function runDataAction(action, opt, emitOnSuccess) {
+        const safeOpt = opt || {};
+        try {
+            if (typeof safeOpt.key !== 'string' || safeOpt.key === '') {
+                throw new Error('mw.data.' + action + ': "key" must be a non-empty string');
+            }
+
+            let result;
+            let finalKey = safeOpt.key;
+            let finalOpt = safeOpt;
+
+            if (interceptors.length > 0) {
+                const ctx = { action: action, key: safeOpt.key, opt: safeOpt };
+                const chain = interceptors.slice();
+                let lastIdx = -1;
+                const dispatch = async function(i) {
+                    if (i <= lastIdx) {
+                        throw new Error('mw.data.intercept: next() called multiple times');
+                    }
+                    lastIdx = i;
+                    if (i < chain.length) {
+                        return chain[i](ctx, function() { return dispatch(i + 1); });
+                    }
+                    return resolveAdapter(ctx.key, ctx.action)(ctx.opt);
+                };
+                result = await dispatch(0);
+                finalKey = ctx.key;
+                finalOpt = ctx.opt || safeOpt;
+            } else {
+                result = await resolveAdapter(safeOpt.key, action)(safeOpt);
+            }
+
+            if (emitOnSuccess && !finalOpt.silent && result !== null) {
+                let rowPayload;
+                if (action === 'clear') {
+                    rowPayload = null;
+                } else if (result === undefined) {
+                    rowPayload = { id: finalOpt.id, data: action === 'delete' ? undefined : finalOpt.data };
+                } else {
+                    rowPayload = result;
+                }
+                mw.event.emit('data:' + finalKey, {
+                    action: action,
+                    key: finalKey,
+                    row: rowPayload
+                });
+            }
+            return result;
+        } catch (error) {
+            mw.event.emit('error:data', {
+                action: action,
+                key: safeOpt.key,
+                error: error
+            });
+            throw error;
+        }
+    }
+
+    function getBindKey(el) {
+        return el.getAttribute('data-mw-bind') || el.getAttribute('name');
+    }
+
+    function isIgnoredInput(el) {
+        return el.tagName === 'INPUT' && Boolean(IGNORED_INPUT_TYPES[el.type]);
+    }
+
+    /** Check whether `el` belongs directly to `root` (false if inside a nested component) */
+    function ownsNode(root, el) {
+        const owner = el.closest('[data-mw-component]');
+        return !owner || owner === root || !root.contains(owner);
+    }
+
+    function getControlKind(el) {
+        const tag = el.tagName;
+        if (tag === 'INPUT') {
+            if (el.type === 'checkbox') return 'checkbox';
+            if (el.type === 'radio') return 'radio';
+            if (el.type === 'file') return 'file';
+            return 'form';
+        }
+        if (tag === 'SELECT') return el.multiple ? 'select-multiple' : 'select';
+        if (tag === 'TEXTAREA') return 'form';
+        return 'text';
+    }
+
+    function forEachBoundNode(root, fn) {
+        if (!root || !root.querySelectorAll) return;
+        const nodes = root.querySelectorAll(BIND_SELECTOR);
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            if (!ownsNode(root, el) || isIgnoredInput(el)) continue;
+            const key = getBindKey(el);
+            if (!key) continue;
+            fn(el, key, getControlKind(el));
+        }
+    }
+
+    const defaultBinder = {
+        get: function(root) {
+            const result = {};
+            forEachBoundNode(root, function(el, key, kind) {
+                if (kind === 'checkbox') setOwnProp(result, key, el.checked);
+                else if (kind === 'radio') { if (el.checked) setOwnProp(result, key, el.value); }
+                else if (kind === 'file') setOwnProp(result, key, el.files);
+                else if (kind === 'select-multiple') setOwnProp(result, key, Array.from(el.selectedOptions).map(function(o) { return o.value; }));
+                else if (kind === 'select' || kind === 'form') setOwnProp(result, key, el.value);
+                else setOwnProp(result, key, el.textContent);
+            });
+            return result;
+        },
+
+        set: function(root, values) {
+            if (!values) return root;
+            forEachBoundNode(root, function(el, key, kind) {
+                if (!hasOwn.call(values, key) || values[key] === undefined) return;
+                const val = values[key];
+                if (kind === 'checkbox') el.checked = Boolean(val);
+                else if (kind === 'radio') el.checked = (val !== null && String(el.value) === String(val));
+                else if (kind === 'file') return; // File inputs cannot be set programmatically for security reasons
+                else if (kind === 'select-multiple') {
+                    const arr = Array.isArray(val) ? val.map(String) : [];
+                    Array.from(el.options).forEach(function(o) { o.selected = arr.indexOf(o.value) !== -1; });
+                } else if (kind === 'select' || kind === 'form') el.value = (val === null) ? '' : String(val);
+                else el.textContent = (val === null) ? '' : String(val);
+            });
+            return root;
+        },
+
+        reset: function(root) {
+            forEachBoundNode(root, function(el, _key, kind) {
+                if (kind === 'checkbox' || kind === 'radio') el.checked = false;
+                else if (kind === 'file') el.value = '';
+                else if (kind === 'select-multiple') Array.from(el.options).forEach(function(o) { o.selected = false; });
+                else if (kind === 'select') el.value = (el.options && el.options.length > 0) ? el.options[0].value : '';
+                else if (kind === 'form') el.value = '';
+                else el.textContent = '';
+            });
+            return root;
+        }
+    };
+
+    let currentBinder = defaultBinder;
+
+    mw.data = {
+        /**
+         * Update built-in storage configuration (e.g. { storagePrefix: 'myapp:' } or '' for unprefixed keys).
+         * @param {DataConfig} [opt]
+         */
+        configure: function(opt = {}) {
+            if (opt && typeof opt.storagePrefix === 'string') {
+                storagePrefix = opt.storagePrefix;
+            }
+        },
+
+        /**
+         * Return the current built-in storage configuration.
+         * @returns {{ storagePrefix: string }}
+         */
+        getConfig: function() {
+            return { storagePrefix: storagePrefix };
+        },
+
+        /**
+         * Register a global or per-key data adapter. Unimplemented methods fall back to the default adapter.
+         * @param {string|DataAdapter|null} keyOrAdapter
+         * @param {DataAdapter|null} [maybeAdapter]
+         */
+        use: function(keyOrAdapter, maybeAdapter) {
+            if (typeof keyOrAdapter === 'string') {
+                if (maybeAdapter == null) {
+                    delete keyAdapters[keyOrAdapter];
+                } else {
+                    keyAdapters[keyOrAdapter] = maybeAdapter;
+                }
+            } else {
+                customDefaultAdapter = keyOrAdapter || null;
+            }
+        },
+
+        /**
+         * Register a middleware interceptor that wraps every CRUD action.
+         * Returns an unsubscribe function.
+         * @param {function({ action: string, key: string, opt: DataOptions }, function(): Promise<*>): (Promise<*>|*)} fn
+         * @returns {function(): void}
+         */
+        intercept: function(fn) {
+            if (typeof fn !== 'function') {
+                throw new Error('mw.data.intercept needs a middleware function');
+            }
+            interceptors.push(fn);
+            return function() {
+                const idx = interceptors.indexOf(fn);
+                if (idx !== -1) interceptors.splice(idx, 1);
+            };
+        },
+
+        /**
+         * Remove all registered data interceptors.
+         */
+        clearInterceptors: function() {
+            interceptors.length = 0;
+        },
+
+        bind: {
+            /**
+             * Replace the DOM binder (get/set/reset). Pass null to restore the built-in binder.
+             * @param {DataBinder|null} binder
+             */
+            use: function(binder) {
+                if (!binder) {
+                    currentBinder = defaultBinder;
+                    return;
+                }
+                currentBinder = {
+                    get: typeof binder.get === 'function' ? binder.get : defaultBinder.get,
+                    set: typeof binder.set === 'function' ? binder.set : defaultBinder.set,
+                    reset: typeof binder.reset === 'function' ? binder.reset : defaultBinder.reset
+                };
+            },
+
+            /**
+             * Extract bound values from a container element.
+             * Pass opt.binder.get to override the binder for this call only.
+             * @param {HTMLElement} root
+             * @param {{ binder?: DataBinder }} [opt]
+             * @returns {*}
+             */
+            get: function(root, opt) {
+                const fnGet = (opt && opt.binder && typeof opt.binder.get === 'function')
+                    ? opt.binder.get
+                    : currentBinder.get;
+                return fnGet(root, opt);
+            },
+
+            /**
+             * Populate bound elements inside a container with the given values.
+             * Pass opt.binder.set to override the binder for this call only.
+             * @param {HTMLElement} root
+             * @param {*} values
+             * @param {{ binder?: DataBinder }} [opt]
+             * @returns {HTMLElement}
+             */
+            set: function(root, values, opt) {
+                const fnSet = (opt && opt.binder && typeof opt.binder.set === 'function')
+                    ? opt.binder.set
+                    : currentBinder.set;
+                return fnSet(root, values, opt);
+            },
+
+            /**
+             * Reset bound elements inside a container to their initial empty state.
+             * Pass opt.binder.reset to override the binder for this call only.
+             * @param {HTMLElement} root
+             * @param {{ binder?: DataBinder }} [opt]
+             * @returns {HTMLElement}
+             */
+            reset: function(root, opt) {
+                const fnReset = (opt && opt.binder && typeof opt.binder.reset === 'function')
+                    ? opt.binder.reset
+                    : currentBinder.reset;
+                return fnReset(root, opt);
+            }
+        },
+
+        select: function(opt = {}) {
+            return runDataAction('select', opt, false);
+        },
+
+        insert: function(opt = {}) {
+            return runDataAction('insert', opt, true);
+        },
+
+        update: function(opt = {}) {
+            return runDataAction('update', opt, true);
+        },
+
+        delete: function(opt = {}) {
+            return runDataAction('delete', opt, true);
+        },
+
+        clear: function(opt = {}) {
+            return runDataAction('clear', opt, true);
+        }
+    };
+
+    mw.version = VERSION;
+    mw.createInstance = createInstance;
+    return mw;
+    }
+
+    const defaultInstance = createInstance();
+
+    if (isCommonJS) {
+        module.exports = defaultInstance;
+    } else {
+        const target = global.mw = global.mw || {};
+        Object.assign(target, defaultInstance);
+    }
+})(typeof globalThis !== 'undefined' ? globalThis : window);

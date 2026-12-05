@@ -1,0 +1,62 @@
+{
+  "name": "micro-web",
+  "version": "0.2.0",
+  "description": "Zero-dependency micro UI & CRUD interface library (mw.element, mw.event, mw.component, mw.data)",
+  "author": "pariad84",
+  "license": "MIT",
+  "homepage": "https://github.com/pariad84/micro-web#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pariad84/micro-web.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pariad84/micro-web/issues"
+  },
+  "keywords": [
+    "micro",
+    "vanilla-js",
+    "zero-dependency",
+    "dom",
+    "ui",
+    "crud",
+    "component",
+    "event-bus",
+    "localstorage"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "sideEffects": false,
+  "files": [
+    "mw.js",
+    "mw.min.js",
+    "mw.mjs",
+    "mw.d.ts",
+    "README.md",
+    "README.ko.md",
+    "LICENSE"
+  ],
+  "main": "./mw.js",
+  "module": "./mw.mjs",
+  "types": "./mw.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./mw.d.ts",
+        "default": "./mw.mjs"
+      },
+      "require": {
+        "types": "./mw.d.ts",
+        "default": "./mw.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test mw.test.mjs",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
