@@ -182,28 +182,29 @@ globalThis.document = {
 };
 globalThis.localStorage = new MockStorage();
 
-const { default: mw, element, h, svg, component, event, data, createInstance, version } = await import('./mw.mjs');
+const { default: mw, element, h, svg, component, event, data, use, createInstance, version } = await import('./mw.mjs');
+const { default: storePlugin } = await import('./mw.store.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.0.0 — Clean 4-Module Surface & Instance Isolation', () => {
-    it('exports v1.0.0 with clean 4-module surface and zero global pollution in ESM', () => {
+describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.0.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
         assert.equal(version, '1.0.0');
         assert.equal(mw.version, '1.0.0');
         assert.equal(globalThis.mw, undefined);
-        assert.equal(mw.state, undefined);
+        assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
         assert.deepEqual(Object.keys(component).sort(), ['clear', 'destroy', 'render']);
         assert.deepEqual(Object.keys(event).sort(), ['emit', 'off', 'on']);
-        assert.equal(typeof data, 'function');
-        assert.equal(typeof data.form.get, 'function');
+        assert.deepEqual(Object.keys(data).sort(), ['get', 'reset', 'set']);
+        assert.equal(typeof use, 'function');
     });
 
-    it('createInstance() creates completely isolated instances', async () => {
-        const a = createInstance();
-        const b = createInstance();
+    it('createInstance() creates completely isolated instances including plugins', async () => {
+        const a = createInstance().use({ plugin: storePlugin, options: { prefix: 'appA:' } });
+        const b = createInstance().use({ plugin: storePlugin, options: { prefix: 'appB:' } });
 
         const hits = [];
         a.event.on({ name: 'ping', handler: () => hits.push('a') });
@@ -212,10 +213,8 @@ describe('mw.js v1.0.0 — Clean 4-Module Surface & Instance Isolation', () => {
         assert.deepEqual(hits, ['a']);
 
         localStorage.clear();
-        a.data.configure({ prefix: 'appA:' });
-        b.data.configure({ prefix: 'appB:' });
-        await a.data({ key: 'notes' }).add({ item: { title: 'only-a' } });
-        assert.equal((await b.data({ key: 'notes' }).get()).length, 0);
+        await a.store({ key: 'notes' }).add({ item: { title: 'only-a' } });
+        assert.equal((await b.store({ key: 'notes' }).get()).length, 0);
     });
 });
 
@@ -449,15 +448,77 @@ describe('mw.event — Object-argument Pub/Sub, wildcards, ordering, and owner c
     });
 });
 
-describe('mw.data — Flat-record CRUD, batch ops, pagination, security, and form binding', () => {
+describe('mw.data — DOM <-> Data binding (get, set, reset)', () => {
+    it('binds forms & data-mw-bind nodes including single/multi checkboxes, radio, select-multiple, coerce, and reset', () => {
+        const form = h({
+            tag: 'form',
+            children: [
+                h({ tag: 'input', name: 'title', type: 'text' }),
+                h({ tag: 'input', name: 'price', type: 'number' }),
+                h({ tag: 'input', name: 'agree', type: 'checkbox' }),
+                h({ tag: 'input', name: 'tags', type: 'checkbox', value: 'js' }),
+                h({ tag: 'input', name: 'tags', type: 'checkbox', value: 'ui' }),
+                h({ tag: 'input', name: 'plan', type: 'radio', value: 'free' }),
+                h({ tag: 'input', name: 'plan', type: 'radio', value: 'pro' }),
+                h({ tag: 'span', 'data-mw-bind': 'status' }),
+                h({
+                    tag: 'select',
+                    name: 'roles',
+                    multiple: true,
+                    children: [
+                        h({ tag: 'option', value: 'admin', text: 'Admin' }),
+                        h({ tag: 'option', value: 'dev', text: 'Dev' })
+                    ]
+                })
+            ]
+        });
+
+        data.set({
+            target: form,
+            values: {
+                title: 'Widget',
+                price: 42.5,
+                agree: true,
+                tags: ['js', 'ui'],
+                plan: 'pro',
+                status: 'active',
+                roles: ['dev']
+            }
+        });
+
+        assert.deepEqual(data.get({ target: form, coerce: true }), {
+            title: 'Widget',
+            price: 42.5,
+            agree: true,
+            tags: ['js', 'ui'],
+            plan: 'pro',
+            status: 'active',
+            roles: ['dev']
+        });
+
+        data.reset({ target: form });
+        assert.deepEqual(data.get({ target: form, coerce: true }), {
+            title: '',
+            price: null,
+            agree: false,
+            tags: [],
+            status: '',
+            roles: []
+        });
+    });
+});
+
+describe('mw.store (extension) — Flat-record CRUD, batch ops, pagination, and fallback', () => {
+    let app;
+
     beforeEach(() => {
         localStorage.clear();
-        data.configure({ prefix: 'mw:' });
+        app = createInstance().use({ plugin: storePlugin });
     });
 
     it('performs flat-record single & batch CRUD with query, sort, pagination, and change events', async () => {
-        const todos = data({ key: 'todos' });
-        const owner = h({ tag: 'ul' });
+        const todos = app.store({ key: 'todos' });
+        const owner = app.element.h({ tag: 'ul' });
         const actions = [];
         todos.on({ handler: (ev) => actions.push(ev.action), owner });
 
@@ -512,7 +573,7 @@ describe('mw.data — Flat-record CRUD, batch ops, pagination, security, and for
         assert.deepEqual(actions, ['add', 'add', 'set', 'set', 'remove', 'remove']);
 
         // Owner destroy unsubscribes todos.on()
-        component.destroy({ target: owner });
+        app.component.destroy({ target: owner });
         await todos.clear();
         assert.equal((await todos.get()).length, 0);
         assert.equal(actions.length, 6);
@@ -520,7 +581,7 @@ describe('mw.data — Flat-record CRUD, batch ops, pagination, security, and for
 
     it('falls back to in-memory storage when localStorage throws and backs up corrupt JSON', async () => {
         localStorage.setItem('mw:broken', '{bad-json');
-        await assert.rejects(() => data({ key: 'broken' }).get(), /invalid JSON/);
+        await assert.rejects(() => app.store({ key: 'broken' }).get(), /invalid JSON/);
         assert.equal(localStorage.getItem('mw:broken:corrupt'), '{bad-json');
 
         const origStorage = globalThis.localStorage;
@@ -533,67 +594,13 @@ describe('mw.data — Flat-record CRUD, batch ops, pagination, security, and for
             removeItem() { throw new Error('SecurityError'); }
         };
         try {
-            const mem = createInstance();
-            const row = await mem.data({ key: 'notes' }).add({ item: { text: 'in-mem' } });
+            const mem = createInstance().use({ plugin: storePlugin });
+            const row = await mem.store({ key: 'notes' }).add({ item: { text: 'in-mem' } });
             assert.equal(row.id, 1);
-            assert.equal((await mem.data({ key: 'notes' }).get({ id: 1 })).text, 'in-mem');
+            assert.equal((await mem.store({ key: 'notes' }).get({ id: 1 })).text, 'in-mem');
         } finally {
             globalThis.localStorage = origStorage;
             console.warn = origWarn;
         }
-    });
-
-    it('binds forms including single/multi checkboxes, radio, select-multiple, coerce, and reset', () => {
-        const form = h({
-            tag: 'form',
-            children: [
-                h({ tag: 'input', name: 'title', type: 'text' }),
-                h({ tag: 'input', name: 'price', type: 'number' }),
-                h({ tag: 'input', name: 'agree', type: 'checkbox' }),
-                h({ tag: 'input', name: 'tags', type: 'checkbox', value: 'js' }),
-                h({ tag: 'input', name: 'tags', type: 'checkbox', value: 'ui' }),
-                h({ tag: 'input', name: 'plan', type: 'radio', value: 'free' }),
-                h({ tag: 'input', name: 'plan', type: 'radio', value: 'pro' }),
-                h({
-                    tag: 'select',
-                    name: 'roles',
-                    multiple: true,
-                    children: [
-                        h({ tag: 'option', value: 'admin', text: 'Admin' }),
-                        h({ tag: 'option', value: 'dev', text: 'Dev' })
-                    ]
-                })
-            ]
-        });
-
-        data.form.set({
-            target: form,
-            values: {
-                title: 'Widget',
-                price: 42.5,
-                agree: true,
-                tags: ['js', 'ui'],
-                plan: 'pro',
-                roles: ['dev']
-            }
-        });
-
-        assert.deepEqual(data.form.get({ target: form, coerce: true }), {
-            title: 'Widget',
-            price: 42.5,
-            agree: true,
-            tags: ['js', 'ui'],
-            plan: 'pro',
-            roles: ['dev']
-        });
-
-        data.form.reset({ target: form });
-        assert.deepEqual(data.form.get({ target: form, coerce: true }), {
-            title: '',
-            price: null,
-            agree: false,
-            tags: [],
-            roles: []
-        });
     });
 });

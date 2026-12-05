@@ -1,7 +1,7 @@
 {
   "name": "micro-web",
   "version": "1.0.0",
-  "description": "Ultra-simple, zero-dependency Vanilla JS UI & CRUD library (mw.element, mw.component, mw.event, mw.data)",
+  "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store extension",
   "author": "pariad84",
   "license": "MIT",
   "keywords": [
@@ -22,6 +22,10 @@
     "mw.min.js",
     "mw.mjs",
     "mw.d.ts",
+    "mw.store.js",
+    "mw.store.min.js",
+    "mw.store.mjs",
+    "mw.store.d.ts",
     "README.md",
     "README.ko.md",
     "CHANGELOG.md",
@@ -39,6 +43,16 @@
       "require": {
         "types": "./mw.d.ts",
         "default": "./mw.js"
+      }
+    },
+    "./store": {
+      "import": {
+        "types": "./mw.store.d.ts",
+        "default": "./mw.store.mjs"
+      },
+      "require": {
+        "types": "./mw.store.d.ts",
+        "default": "./mw.store.js"
       }
     }
   },

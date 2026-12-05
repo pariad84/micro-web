@@ -1,6 +1,6 @@
 /**
- * mw.js v1.0.0 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI & CRUD library
- * 4 core modules: mw.element, mw.component, mw.event, mw.data
+ * mw.js v1.0.0 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI core
+ * 4 core modules: mw.element, mw.component, mw.event, mw.data + mw.use()
  */
 
 (function(global) {
@@ -20,10 +20,6 @@
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const MANAGED_SELECTOR = '[data-mw-managed]';
     const hasOwn = Object.prototype.hasOwnProperty;
-    const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-    const numericCollator = (typeof Intl !== 'undefined' && typeof Intl.Collator === 'function')
-        ? new Intl.Collator(undefined, { numeric: true })
-        : null;
 
     const UNITLESS = Object.assign(Object.create(null), {
         opacity: 1, zIndex: 1, flex: 1, flexGrow: 1, flexShrink: 1,
@@ -68,23 +64,6 @@
             enumerable: true,
             configurable: true
         });
-    }
-
-    function copySafe(target, src, skipId) {
-        const keys = Object.keys(src);
-        for (let i = 0; i < keys.length; i++) {
-            const k = keys[i];
-            if (FORBIDDEN_KEYS.has(k) || (skipId && k === 'id')) continue;
-            setOwnProp(target, k, src[k]);
-        }
-        return target;
-    }
-
-    function safeMerge(base, patch) {
-        const out = {};
-        copySafe(out, base, false);
-        copySafe(out, patch, true);
-        return out;
     }
 
     function normalizeClass(val, out) {
@@ -198,82 +177,9 @@
         }
     }
 
-    function hasId(v) {
-        return v !== undefined && v !== null && v !== '';
-    }
+    // --- DOM <-> Data binding ---
 
-    function sameId(a, b) {
-        return hasId(a) && hasId(b) && String(a) === String(b);
-    }
-
-    function queryRows(rows, query) {
-        let out = rows;
-        const where = query.where;
-        if (typeof where === 'function') {
-            out = out.filter(where);
-        } else if (isPlainObject(where)) {
-            const fields = Object.keys(where);
-            out = out.filter(function(row) {
-                return row && fields.every(function(f) { return hasOwn.call(row, f) && row[f] === where[f]; });
-            });
-        }
-
-        const total = out.length;
-
-        let sort = query.sort;
-        if (sort) {
-            if (typeof sort === 'string') {
-                sort = sort.charAt(0) === '-'
-                    ? { field: sort.slice(1), dir: 'desc' }
-                    : { field: sort, dir: 'asc' };
-            }
-            const sign = sort.dir === 'desc' ? -1 : 1;
-            const field = sort.field;
-            out = out.slice().sort(function(x, y) {
-                const a = x && hasOwn.call(x, field) ? x[field] : undefined;
-                const b = y && hasOwn.call(y, field) ? y[field] : undefined;
-                const an = a === undefined || a === null || (typeof a === 'number' && Number.isNaN(a));
-                const bn = b === undefined || b === null || (typeof b === 'number' && Number.isNaN(b));
-                if (an || bn) return an && bn ? 0 : (an ? 1 : -1);
-                let cmp;
-                if (typeof a === 'number' && typeof b === 'number') cmp = a < b ? -1 : (a > b ? 1 : 0);
-                else if (typeof a === 'boolean' && typeof b === 'boolean') cmp = (a ? 1 : 0) - (b ? 1 : 0);
-                else if (a instanceof Date && b instanceof Date) cmp = a.getTime() - b.getTime();
-                else {
-                    const sa = String(a);
-                    const sb = String(b);
-                    cmp = numericCollator ? numericCollator.compare(sa, sb) : sa.localeCompare(sb, undefined, { numeric: true });
-                }
-                return sign * cmp;
-            });
-        }
-
-        if (query.page !== undefined || query.pageSize !== undefined) {
-            const pageSize = Math.max(1, Number(query.pageSize) || 20);
-            const totalPages = Math.max(1, Math.ceil(total / pageSize));
-            const page = Math.min(totalPages, Math.max(1, Math.floor(Number(query.page) || 1)));
-            const start = (page - 1) * pageSize;
-            return {
-                rows: out.slice(start, start + pageSize),
-                total: total,
-                page: page,
-                pageSize: pageSize,
-                totalPages: totalPages
-            };
-        }
-
-        if (query.offset !== undefined || query.limit !== undefined) {
-            const start = Math.max(0, Number(query.offset) || 0);
-            const end = query.limit === undefined ? undefined : start + Math.max(0, Number(query.limit) || 0);
-            out = out.slice(start, end);
-        }
-
-        return out;
-    }
-
-    // --- Form binding ---
-
-    function collectFormControls(root) {
+    function collectDataControls(root) {
         const entries = [];
         const checkboxCounts = Object.create(null);
         if (!root || !root.querySelectorAll) return { entries: entries, checkboxCounts: checkboxCounts };
@@ -293,12 +199,12 @@
         return { entries: entries, checkboxCounts: checkboxCounts };
     }
 
-    const formBinder = {
+    const dataBinder = {
         get: function(opt) {
             const target = opt && opt.target;
             const coerce = Boolean(opt && opt.coerce);
             const result = {};
-            const { entries, checkboxCounts } = collectFormControls(target);
+            const { entries, checkboxCounts } = collectDataControls(target);
             for (let i = 0; i < entries.length; i++) {
                 const [el, key, kind] = entries[i];
                 if (kind === 'checkbox') {
@@ -335,7 +241,7 @@
             const target = opt && opt.target;
             const values = opt && opt.values;
             if (!values) return target;
-            const { entries, checkboxCounts } = collectFormControls(target);
+            const { entries, checkboxCounts } = collectDataControls(target);
             for (let i = 0; i < entries.length; i++) {
                 const [el, key, kind] = entries[i];
                 if (!hasOwn.call(values, key) || values[key] === undefined) continue;
@@ -365,7 +271,7 @@
 
         reset: function(opt) {
             const target = opt && opt.target;
-            const entries = collectFormControls(target).entries;
+            const entries = collectDataControls(target).entries;
             for (let i = 0; i < entries.length; i++) {
                 const [el, , kind] = entries[i];
                 if (kind === 'checkbox' || kind === 'radio') el.checked = false;
@@ -936,212 +842,23 @@
         };
 
         // =====================================================================
-        // 4. mw.data — Flat-record localStorage (+ memory fallback) & form binder
+        // 4. mw.data — DOM <-> Data binding (get, set, reset)
         // =====================================================================
 
-        let storagePrefix = 'mw:';
-        const memoryStore = new Map();
-        let storageChecked = false;
-        let canUseLocal = false;
+        mw.data = dataBinder;
 
-        function checkLocal() {
-            if (storageChecked) return canUseLocal;
-            storageChecked = true;
-            try {
-                const k = '__mw_test__';
-                localStorage.setItem(k, '1');
-                localStorage.removeItem(k);
-                canUseLocal = true;
-            } catch (err) {
-                const quota = err && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED' || err.code === 22 || err.code === 1014);
-                if (quota && typeof localStorage !== 'undefined' && localStorage.length > 0) {
-                    canUseLocal = true;
-                } else {
-                    canUseLocal = false;
-                    console.warn('[mw.data] localStorage unavailable, using in-memory fallback');
-                }
+        // =====================================================================
+        // 5. Plugin hook & instance metadata
+        // =====================================================================
+
+        mw.use = function(opt) {
+            const plugin = opt && opt.plugin;
+            if (typeof plugin !== 'function') {
+                throw new Error('mw.use needs a "plugin" function');
             }
-            return canUseLocal;
-        }
-
-        function rawSet(key, val) {
-            const k = storagePrefix + key;
-            if (checkLocal()) localStorage.setItem(k, val);
-            else memoryStore.set(k, val);
-        }
-
-        function readStore(key) {
-            const k = storagePrefix + key;
-            const raw = checkLocal() ? localStorage.getItem(k) : (memoryStore.has(k) ? memoryStore.get(k) : null);
-            if (raw === null) return { seq: 0, rows: [] };
-            let parsed;
-            try {
-                parsed = JSON.parse(raw);
-            } catch (_) {
-                try { rawSet(key + ':corrupt', raw); } catch (_) {}
-                throw new Error('mw.data: "' + key + '" contains invalid JSON (backed up to "' + storagePrefix + key + ':corrupt")');
-            }
-            const rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.rows) ? parsed.rows : null);
-            if (!rows) {
-                try { rawSet(key + ':corrupt', raw); } catch (_) {}
-                throw new Error('mw.data: "' + key + '" has invalid store shape');
-            }
-            let max = Number(parsed && parsed.seq) || 0;
-            for (let i = 0; i < rows.length; i++) {
-                const n = rows[i] && Number(rows[i].id);
-                if (Number.isFinite(n) && n > max) max = n;
-            }
-            return { seq: max, rows: rows };
-        }
-
-        function makeRow(store, input) {
-            const row = {};
-            const id = (isPlainObject(input) && hasId(input.id)) ? input.id : (store.seq + 1);
-            const numId = Number(id);
-            if (Number.isFinite(numId) && numId > store.seq) store.seq = numId;
-            setOwnProp(row, 'id', id);
-            if (isPlainObject(input)) copySafe(row, input, true);
-            return row;
-        }
-
-        mw.data = function(opt) {
-            const key = opt && opt.key;
-            if (typeof key !== 'string' || key === '') {
-                throw new Error('mw.data: "key" must be a non-empty string');
-            }
-
-            return {
-                key: key,
-
-                get: async function(query) {
-                    const rows = readStore(key).rows;
-                    if (!isPlainObject(query)) return rows;
-                    if (hasId(query.id)) {
-                        return rows.find(function(r) { return sameId(r && r.id, query.id); }) || null;
-                    }
-                    return queryRows(rows, query);
-                },
-
-                add: async function(input) {
-                    if (!isPlainObject(input)) {
-                        throw new Error('mw.data.add requires an object ({ item } or { items })');
-                    }
-                    const store = readStore(key);
-                    if (Array.isArray(input.items)) {
-                        if (input.items.length === 0) return [];
-                        const added = [];
-                        for (let i = 0; i < input.items.length; i++) {
-                            const row = makeRow(store, input.items[i]);
-                            store.rows.push(row);
-                            added.push(row);
-                        }
-                        rawSet(key, JSON.stringify(store));
-                        mw.event.emit({ name: 'data:' + key, payload: { action: 'add', key: key, rows: added } });
-                        return added;
-                    }
-                    const row = makeRow(store, input.item);
-                    store.rows.push(row);
-                    rawSet(key, JSON.stringify(store));
-                    mw.event.emit({ name: 'data:' + key, payload: { action: 'add', key: key, row: row } });
-                    return row;
-                },
-
-                set: async function(input) {
-                    if (!isPlainObject(input)) {
-                        throw new Error('mw.data.set requires an object ({ id, patch } or { items })');
-                    }
-                    const store = readStore(key);
-                    if (Array.isArray(input.items)) {
-                        if (input.items.length === 0) return [];
-                        const byId = new Map();
-                        for (let i = 0; i < store.rows.length; i++) {
-                            byId.set(String(store.rows[i].id), i);
-                        }
-                        const updated = [];
-                        for (let i = 0; i < input.items.length; i++) {
-                            const spec = input.items[i];
-                            if (!isPlainObject(spec) || !hasId(spec.id)) continue;
-                            const idx = byId.get(String(spec.id));
-                            if (idx === undefined) continue;
-                            const merged = safeMerge(store.rows[idx], spec);
-                            store.rows[idx] = merged;
-                            updated.push(merged);
-                        }
-                        if (updated.length > 0) {
-                            rawSet(key, JSON.stringify(store));
-                            mw.event.emit({ name: 'data:' + key, payload: { action: 'set', key: key, rows: updated } });
-                        }
-                        return updated;
-                    }
-
-                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, input.id); });
-                    if (idx === -1) return null;
-                    const merged = isPlainObject(input.patch) ? safeMerge(store.rows[idx], input.patch) : store.rows[idx];
-                    store.rows[idx] = merged;
-                    rawSet(key, JSON.stringify(store));
-                    mw.event.emit({ name: 'data:' + key, payload: { action: 'set', key: key, row: merged } });
-                    return merged;
-                },
-
-                remove: async function(input) {
-                    if (!isPlainObject(input)) {
-                        throw new Error('mw.data.remove requires an object ({ id } or { ids })');
-                    }
-                    const store = readStore(key);
-                    if (Array.isArray(input.ids)) {
-                        if (input.ids.length === 0) return [];
-                        const idSet = new Set();
-                        for (let i = 0; i < input.ids.length; i++) {
-                            if (hasId(input.ids[i])) idSet.add(String(input.ids[i]));
-                        }
-                        if (idSet.size === 0) return [];
-                        const removed = [];
-                        const remaining = [];
-                        for (let i = 0; i < store.rows.length; i++) {
-                            if (idSet.has(String(store.rows[i].id))) removed.push(store.rows[i]);
-                            else remaining.push(store.rows[i]);
-                        }
-                        if (removed.length > 0) {
-                            store.rows = remaining;
-                            rawSet(key, JSON.stringify(store));
-                            mw.event.emit({ name: 'data:' + key, payload: { action: 'remove', key: key, rows: removed } });
-                        }
-                        return removed;
-                    }
-
-                    const idx = store.rows.findIndex(function(r) { return sameId(r && r.id, input.id); });
-                    if (idx === -1) return null;
-                    const removed = store.rows.splice(idx, 1)[0];
-                    rawSet(key, JSON.stringify(store));
-                    mw.event.emit({ name: 'data:' + key, payload: { action: 'remove', key: key, row: removed } });
-                    return removed;
-                },
-
-                clear: async function() {
-                    const k = storagePrefix + key;
-                    if (checkLocal()) localStorage.removeItem(k);
-                    else memoryStore.delete(k);
-                    mw.event.emit({ name: 'data:' + key, payload: { action: 'clear', key: key } });
-                    return true;
-                },
-
-                on: function(input) {
-                    return mw.event.on({
-                        name: 'data:' + key,
-                        handler: input && input.handler,
-                        owner: input && input.owner
-                    });
-                }
-            };
+            plugin({ mw: mw, options: opt.options });
+            return mw;
         };
-
-        mw.data.configure = function(opt) {
-            if (opt && typeof opt.prefix === 'string') {
-                storagePrefix = opt.prefix;
-            }
-        };
-
-        mw.data.form = formBinder;
 
         mw.version = VERSION;
         mw.createInstance = createInstance;

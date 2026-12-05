@@ -1,23 +1,23 @@
 # micro-web (`mw.js` v1.0.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI & CRUD 라이브러리** (**6.7 KB min+gzip** / **6.0 KB brotli**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**5.0 KB min+gzip** / **4.5 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
-| 번들 | 용량 |
-|---|---:|
-| `mw.js` | 48.4 KB |
-| `mw.min.js` | 18.8 KB |
-| `mw.min.js` (**gzip**) | **6.7 KB** |
-| `mw.min.js` (**brotli**) | **6.0 KB** |
+| 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
+|---|---|---:|---:|---:|---:|
+| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 35.9 KB | 13.5 KB | **5.0 KB** | **4.5 KB** |
+| `mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
-## 핵심 4모듈 (100% 단일 오브젝트 인자)
+## 코어 4모듈 + 선택 확장팩 (100% 단일 오브젝트 인자)
 
 - **`mw.element`** — HTML/SVG 생성 (`h`, `svg`). 하나의 객체에 `tag`·속성·자식·이벤트를 바로 작성 + 기본 XSS 차단
 - **`mw.component`** — 화면 반영은 **`render()` 딱 하나** + 자동 정리 (`clear`, `destroy`)
-- **`mw.event`** — 경량 이벤트 버스 (`on`, `off`, `emit`). `data:*` 와일드카드 + DOM `owner` 자동 해제
-- **`mw.data`** — 평탄 객체(`{ id, ... }`) CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) + 폼 바인딩 (`mw.data.form`)
+- **`mw.event`** — 경량 이벤트 버스 (`on`, `off`, `emit`). `store:*` 와일드카드 + DOM `owner` 자동 해제
+- **`mw.data`** — 순수 DOM ↔ 데이터 바인딩 (`get`, `set`, `reset`). 폼 및 `[data-mw-bind]` 요소 입출력
+- **`mw.use`** — 확장팩 연결 훅 (`mw.use({ plugin, options? })`)
+- **`mw.store`** *(선택 확장팩: `mw.store.js`)* — 평탄 객체(`{ id, ... }`) CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) + `localStorage`/메모리 폴백
 
 ---
 
@@ -25,10 +25,12 @@
 
 ```html
 <script src="./mw.min.js"></script>
+<!-- 선택: localStorage CRUD 스토어가 필요할 때만 추가 -->
+<script src="./mw.store.min.js"></script>
 <script>
   const { h } = mw.element;
   const { render } = mw.component;
-  const todos = mw.data({ key: 'todos' });
+  const todos = mw.store({ key: 'todos' });
 
   const createTodoRow = (item) =>
     h({
@@ -66,9 +68,13 @@
 ### ESM / TypeScript
 
 ```js
-import mw, { h, svg, component, event, data, createInstance } from 'micro-web';
+import mw, { h, svg, component, event, data, use, createInstance } from 'micro-web';
+import store from 'micro-web/store';
 
-const app = createInstance(); // 독립 인스턴스
+// 기본 인스턴스 또는 독립 인스턴스에 확장팩 연결
+use({ plugin: store, options: { prefix: 'app:' } });
+
+const app = createInstance().use({ plugin: store });
 ```
 
 ---
@@ -96,24 +102,29 @@ const app = createInstance(); // 독립 인스턴스
 - `clear({ target })` / `destroy({ target })` — DOM 제거 + 연결된 리스너·구독 자동 정리
 
 ### 3. `mw.event`
-- `on({ name, handler, owner? })` — 이벤트 구독 (`'data:*'`, `'*'` 와일드카드 + `owner` 파괴 시 자동 해제, `off()` 반환)
+- `on({ name, handler, owner? })` — 이벤트 구독 (`'store:*'`, `'*'` 와일드카드 + `owner` 파괴 시 자동 해제, `off()` 반환)
 - `off({ name, handler? })` — 특정 핸들러 또는 해당 이름의 전체 리스너 해제
 - `emit({ name, payload? })` — 등록 순서대로 리스너 호출
 
-### 4. `mw.data`
+### 4. `mw.data` (코어 DOM ↔ 데이터 바인딩)
+- `get({ target, coerce? })` — 폼 및 `[data-mw-bind]` 요소에서 데이터 추출 (단일 체크박스 boolean, 멀티 체크박스 `string[]`, radio, select, file, `coerce: true` 숫자 변환)
+- `set({ target, values })` — 매칭되는 컨트롤과 `[data-mw-bind]` 요소에 데이터 채우기
+- `reset({ target })` — 컨트롤 및 바인딩된 텍스트 초기화
+
+### 5. `mw.use`
+- `use({ plugin, options? })` — 현재 인스턴스에 확장 플러그인(`({ mw, options }) => void`) 등록
+
+### 6. `mw.store` *(선택 확장팩: `mw.store.js`)*
 모든 레코드는 **평탄 객체**입니다: `{ id: 1, title: '장보기', done: false }`.
 
-- `const store = mw.data({ key })`
-  - `await store.get()` / `store.get({ id })` / `store.get({ where, sort, offset, limit, page, pageSize })`
-  - `await store.add({ item })` / `store.add({ items })` — 단건 또는 배치 추가
-  - `await store.set({ id, patch })` / `store.set({ items })` — 단건 또는 배치 부분 수정
-  - `await store.remove({ id })` / `store.remove({ ids })` — 단건 또는 배치 삭제
-  - `await store.clear()` — 컬렉션 비우기
-  - `store.on({ handler, owner? })` — 컬렉션 변경 구독 (`data:<key>`)
-- `mw.data.configure({ prefix })` — `localStorage` 키 접두사 설정 (기본 `'mw:'`)
-- `mw.data.form`:
-  - `get({ target, coerce? })` — 폼 값 읽기 (단일 체크박스 boolean, 멀티 체크박스 `string[]`, radio, select, file, `coerce: true` 숫자 변환)
-  - `set({ target, values })` / `reset({ target })` — 폼 값 채우기 및 초기화
+- `const todos = mw.store({ key })`
+  - `await todos.get()` / `todos.get({ id })` / `todos.get({ where, sort, offset, limit, page, pageSize })`
+  - `await todos.add({ item })` / `todos.add({ items })` — 단건 또는 배치 추가
+  - `await todos.set({ id, patch })` / `todos.set({ items })` — 단건 또는 배치 부분 수정
+  - `await todos.remove({ id })` / `todos.remove({ ids })` — 단건 또는 배치 삭제
+  - `await todos.clear()` — 컬렉션 비우기
+  - `todos.on({ handler, owner? })` — 컬렉션 변경 구독 (`store:<key>`)
+- `mw.store.configure({ prefix })` — `localStorage` 키 접두사 설정 (기본 `'mw:'`)
 
 ---
 
@@ -121,13 +132,12 @@ const app = createInstance(); // 독립 인스턴스
 
 - 텍스트는 기본적으로 `textContent`만 사용합니다.
 - 위험한 URL 스킴(`javascript:`, `vbscript:`, `data:text/html`, `data:application/xhtml+xml`), 인라인 `on*` 문자열 속성, `srcdoc`을 자동 차단합니다.
-- `add`/`set` 시 `__proto__`, `constructor`, `prototype` 키를 제거해 프로토타입 오염을 방지합니다.
-- 손상된 JSON은 `<prefix><key>:corrupt`로 백업하며, `localStorage` 불가 환경에서는 자동으로 메모리 저장소로 폴백합니다.
+- `mw.store`는 `add`/`set` 시 `__proto__`, `constructor`, `prototype` 키를 제거하고, 손상된 JSON은 `<prefix><key>:corrupt`로 백업하며, `localStorage` 불가 환경에서는 자동으로 메모리 저장소로 폴백합니다.
 
 ## 빌드 및 테스트
 
 ```bash
-npm run build   # mw.min.js 생성 및 번들 크기 출력
+npm run build   # mw.min.js 및 mw.store.min.js 생성 + 번들 크기 출력
 npm test        # Node 내장 테스트 실행 (Node >= 18)
 ```
 
