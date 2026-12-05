@@ -1,13 +1,17 @@
 /**
- * mw.js v0.2.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
+ * mw.js v0.3.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
  * Core modules: mw.element, mw.event, mw.component, mw.data (Built-in localStorage + Memory Fallback)
+ */
+
+/**
+ * @typedef {string|false|null|undefined|Array<ClassNameInput>|Object.<string, *>} ClassNameInput
  */
 
 /**
  * @typedef {Object} ElementOptions
  * @property {string} [tagName] - HTML/SVG tag name to create (required for create)
  * @property {string} [namespace] - Namespace URI (auto-assigned for <svg> and inherited by children)
- * @property {string} [className] - Shorthand for the element's class attribute
+ * @property {ClassNameInput} [className] - Element class string, conditional array, or { className: truthy } map
  * @property {Object.<string, string|number|boolean|null|undefined>} [attrs] - HTML/SVG attributes (boolean false/null omitted or removed on patch; aria-* booleans kept as strings; blocks javascript:/vbscript:/data:text/html in URL attrs, inline on* handlers, and srcdoc)
  * @property {Object.<string, string|number|null|undefined|false>} [style] - Inline styles ('--x' and kebab-case use setProperty; false/null removed on patch; numeric camelCase values get 'px' unless unitless)
  * @property {Object.<string, *>} [props] - Arbitrary DOM properties (checked, disabled, htmlFor, innerHTML, etc.). Note: innerHTML is not escaped and skips child cleanup/onDestroy — use only with trusted static markup
@@ -52,6 +56,7 @@
 /**
  * @typedef {Object} DataAdapter
  * @property {function(DataOptions): (Promise<*>|*)} [select] - Query records
+ * @property {function(DataOptions): (Promise<number>|number)} [count] - Count records matching optional query.where
  * @property {function(DataOptions): (Promise<*>|*)} [insert] - Create a record
  * @property {function(DataOptions): (Promise<*>|*)} [update] - Update a record (return null if not found to suppress event)
  * @property {function(DataOptions): (Promise<*>|*)} [delete] - Delete a record (return null if not found to suppress event)
@@ -68,7 +73,7 @@
 (function(global) {
     'use strict';
 
-    const VERSION = '0.2.0';
+    const VERSION = '0.3.0';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     // Guard against duplicate browser <script> loads while avoiding global pollution in CJS/ESM
@@ -98,6 +103,38 @@
 
     function isElementOptionsArg(val) {
         return isPlainObject(val) && !isDomNode(val) && !hasOwn.call(val, 'tagName');
+    }
+
+    function appendClassTokens(val, out) {
+        if (!val) return;
+        if (typeof val === 'string') {
+            const trimmed = val.trim();
+            if (trimmed) out.push(trimmed);
+            return;
+        }
+        if (Array.isArray(val)) {
+            for (let i = 0; i < val.length; i++) {
+                appendClassTokens(val[i], out);
+            }
+            return;
+        }
+        if (isPlainObject(val)) {
+            const keys = Object.keys(val);
+            for (let i = 0; i < keys.length; i++) {
+                if (val[keys[i]]) {
+                    const trimmed = keys[i].trim();
+                    if (trimmed) out.push(trimmed);
+                }
+            }
+        }
+    }
+
+    function normalizeClassName(val) {
+        if (typeof val === 'string') return val;
+        if (!val) return '';
+        const out = [];
+        appendClassTokens(val, out);
+        return out.join(' ');
     }
 
     function compareStrings(a, b) {
@@ -218,6 +255,16 @@
     });
 
     const INLINE_EVENT_ATTR_RE = /^on[a-z]/i;
+    const SHORTHAND_EVENT_RE = /^on([A-Z][A-Za-z0-9]*)$/;
+    const SHORTHAND_ATTRS = Object.assign(Object.create(null), {
+        id: 1, name: 1, type: 1, placeholder: 1, href: 1, src: 1, action: 1,
+        formaction: 1, target: 1, rel: 1, title: 1, alt: 1, role: 1, for: 1,
+        disabled: 1, required: 1, readonly: 1, hidden: 1,
+        min: 1, max: 1, step: 1, rows: 1, cols: 1, autocomplete: 1
+    });
+    const SHORTHAND_PROPS = Object.assign(Object.create(null), {
+        checked: 1, selected: 1, multiple: 1
+    });
 
     function isUnsafeUrl(value) {
         const normalized = String(value).replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
@@ -369,9 +416,43 @@
             clearUnretainedChildren(el, retained);
         }
 
-        if (opt.className !== undefined) el.setAttribute('class', opt.className || '');
+        let shortAttrs = null;
+        let shortProps = null;
+        let shortEvents = null;
+        const optKeys = Object.keys(opt);
+        for (let i = 0; i < optKeys.length; i++) {
+            const k = optKeys[i];
+            if (SHORTHAND_ATTRS[k]) {
+                if (!opt.attrs || !hasOwn.call(opt.attrs, k)) {
+                    if (!shortAttrs) shortAttrs = {};
+                    shortAttrs[k] = opt[k];
+                }
+            } else if (SHORTHAND_PROPS[k]) {
+                if (!opt.props || !hasOwn.call(opt.props, k)) {
+                    if (!shortProps) shortProps = {};
+                    shortProps[k] = opt[k];
+                }
+            } else if (k.charCodeAt(0) === 111 && k.charCodeAt(1) === 110) {
+                const match = SHORTHAND_EVENT_RE.exec(k);
+                if (match) {
+                    const evName = match[1].toLowerCase();
+                    if (!opt.event || !hasOwn.call(opt.event, evName)) {
+                        if (!shortEvents) shortEvents = {};
+                        shortEvents[evName] = opt[k];
+                    }
+                }
+            }
+        }
+
+        if (opt.className !== undefined) el.setAttribute('class', normalizeClassName(opt.className));
+        if (shortAttrs) applyAttrs(el, shortAttrs, isPatch);
         if (opt.attrs) applyAttrs(el, opt.attrs, isPatch);
         if (opt.style) applyStyles(el, opt.style, isPatch);
+        if (shortProps) {
+            for (const [key, value] of Object.entries(shortProps)) {
+                el[key] = value;
+            }
+        }
         if (opt.props) {
             for (const [key, value] of Object.entries(opt.props)) {
                 const lowerKey = key.toLowerCase();
@@ -399,7 +480,12 @@
             }
         }
         if (opt.value !== undefined) el.value = opt.value === null ? '' : opt.value;
-        if (opt.event) applyEvents(el, opt.event, isPatch);
+        if (shortEvents || opt.event) {
+            const mergedEvents = shortEvents && opt.event
+                ? Object.assign({}, shortEvents, opt.event)
+                : (opt.event || shortEvents);
+            applyEvents(el, mergedEvents, isPatch);
+        }
         if (typeof opt.ref === 'function') opt.ref(el);
     }
 
@@ -860,7 +946,28 @@
             mw.component.clear(parent);
 
             const list = items || [];
-            if (list.length === 0) return [];
+            if (list.length === 0) {
+                if (extra && extra.empty !== undefined && extra.empty !== null && extra.empty !== false) {
+                    const emptyContent = typeof extra.empty === 'function' ? extra.empty() : extra.empty;
+                    const ns = parent.namespaceURI === SVG_NS ? SVG_NS : null;
+                    const frag = document.createDocumentFragment();
+                    appendChildOf(frag, emptyContent, ns);
+                    const mountTargets = collectMountTargets(frag);
+                    parent.appendChild(frag);
+                    if (parent.isConnected) {
+                        for (let i = 0; i < mountTargets.length; i++) {
+                            triggerMount(mountTargets[i]);
+                        }
+                    }
+                }
+                return [];
+            }
+
+            let itemExtra = extra;
+            if (extra && hasOwn.call(extra, 'empty')) {
+                itemExtra = Object.assign({}, extra);
+                delete itemExtra.empty;
+            }
 
             const frag = document.createDocumentFragment();
             const created = [];
@@ -868,7 +975,7 @@
 
             for (let i = 0; i < list.length; i++) {
                 const el = mw.component.create(
-                    Object.assign({}, extra, { name: name, item: list[i], index: i, parent: null })
+                    Object.assign({}, itemExtra, { name: name, item: list[i], index: i, parent: null })
                 );
                 collectMountTargets(el, mountTargets);
                 frag.appendChild(el);
@@ -1056,6 +1163,14 @@
             return opt.query ? applyQuery(rows, opt.query) : rows;
         },
 
+        count: function(opt = {}) {
+            const rows = readLocal(opt.key).rows;
+            if (opt.query && opt.query.where) {
+                return applyQuery(rows, { where: opt.query.where }).length;
+            }
+            return rows.length;
+        },
+
         insert: function(opt = {}) {
             const store = readLocal(opt.key);
             const row = { id: store.seq + 1, data: opt.data };
@@ -1099,8 +1214,18 @@
         const candidates = [keyAdapters[key], customDefaultAdapter, builtinAdapter];
         for (let i = 0; i < candidates.length; i++) {
             const adapter = candidates[i];
-            if (adapter && typeof adapter[method] === 'function') {
+            if (!adapter) continue;
+            if (typeof adapter[method] === 'function') {
                 return adapter[method].bind(adapter);
+            }
+            if (method === 'count' && typeof adapter.select === 'function') {
+                return async function(opt) {
+                    const selectOpt = opt && opt.query
+                        ? Object.assign({}, opt, { query: { where: opt.query.where } })
+                        : opt;
+                    const rows = await adapter.select(selectOpt);
+                    return Array.isArray(rows) ? rows.length : 0;
+                };
             }
         }
         throw new Error('mw.data: no implementation found for "' + method + '"');
@@ -1375,6 +1500,10 @@
 
         select: function(opt = {}) {
             return runDataAction('select', opt, false);
+        },
+
+        count: function(opt = {}) {
+            return runDataAction('count', opt, false);
         },
 
         insert: function(opt = {}) {

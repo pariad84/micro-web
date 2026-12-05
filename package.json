@@ -1,6 +1,6 @@
 {
   "name": "micro-web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency micro UI & CRUD interface library (mw.element, mw.event, mw.component, mw.data)",
   "author": "pariad84",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "mw.d.ts",
     "README.md",
     "README.ko.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "main": "./mw.js",

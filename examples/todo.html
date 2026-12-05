@@ -21,6 +21,7 @@
     li span { flex: 1; }
     .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.85rem; color: #475569; }
+    .empty { text-align: center; color: #94a3b8; padding: 24px; background: #fff; border: 1px dashed #cbd5e1; border-radius: 8px; }
   </style>
 </head>
 <body>
@@ -34,49 +35,45 @@
 
     mw.component.define('todo-row', ({ item }) => {
       const done = Boolean(item.data.done);
-      return h('li', { className: done ? 'done' : '' },
+      return h('li', { className: [done && 'done'] },
         h('input', {
-          attrs: { type: 'checkbox' },
-          props: { checked: done },
-          event: {
-            change: (e) => mw.data.update({
-              key: 'todos',
-              id: item.id,
-              data: { done: e.target.checked }
-            })
-          }
+          type: 'checkbox',
+          checked: done,
+          onChange: (e) => mw.data.update({
+            key: 'todos',
+            id: item.id,
+            data: { done: e.target.checked }
+          })
         }),
         h('span', item.data.title),
         h('em', { className: 'badge' }, item.data.priority || 'normal'),
         h('button', {
           className: 'danger',
-          event: { click: () => mw.data.delete({ key: 'todos', id: item.id }) }
+          onClick: () => mw.data.delete({ key: 'todos', id: item.id })
         }, 'Delete')
       );
     });
 
     const form = h('form', {
-      event: {
-        submit: async (e) => {
-          e.preventDefault();
-          const values = mw.data.bind.get(form);
-          const title = (values.title || '').trim();
-          if (!title) return;
-          await mw.data.insert({
-            key: 'todos',
-            data: { title, priority: values.priority || 'normal', done: false }
-          });
-          mw.data.bind.reset(form);
-        }
+      onSubmit: async (e) => {
+        e.preventDefault();
+        const values = mw.data.bind.get(form);
+        const title = (values.title || '').trim();
+        if (!title) return;
+        await mw.data.insert({
+          key: 'todos',
+          data: { title, priority: values.priority || 'normal', done: false }
+        });
+        mw.data.bind.reset(form);
       }
     },
-      h('input', { attrs: { type: 'text', name: 'title', placeholder: 'Add a task...' } }),
-      h('select', { attrs: { name: 'priority' } },
+      h('input', { type: 'text', name: 'title', placeholder: 'Add a task...' }),
+      h('select', { name: 'priority' },
         h('option', { value: 'normal' }, 'Normal'),
         h('option', { value: 'high' }, 'High'),
         h('option', { value: 'low' }, 'Low')
       ),
-      h('button', { attrs: { type: 'submit' } }, 'Add')
+      h('button', { type: 'submit' }, 'Add')
     );
 
     const counter = h('span', '0 items');
@@ -90,16 +87,21 @@
         counter,
         h('button', {
           className: 'secondary',
-          event: { click: () => mw.data.clear({ key: 'todos' }) }
+          onClick: () => mw.data.clear({ key: 'todos' })
         }, 'Clear All')
       ),
       list
     );
 
     async function refresh() {
-      const rows = await mw.data.select({ key: 'todos', query: { sort: '-id' } });
-      mw.element.patch(counter, { text: rows.length + ' items' });
-      mw.component.render(list, rows, 'todo-row');
+      const [rows, total] = await Promise.all([
+        mw.data.select({ key: 'todos', query: { sort: '-id' } }),
+        mw.data.count({ key: 'todos' })
+      ]);
+      mw.element.patch(counter, { text: total + ' items' });
+      mw.component.render(list, rows, 'todo-row', {
+        empty: () => h('li', { className: 'empty' }, 'No tasks yet — add one above!')
+      });
     }
 
     mw.event.on({ name: 'data:todos', handler: refresh, owner: root });

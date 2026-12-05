@@ -246,10 +246,10 @@ const { default: mw, element, h, event, component, data, createInstance, version
 // Test Suites
 // =========================================================================
 
-describe('mw.js v0.2.0 — Module & Exports', () => {
-    it('exports version 0.2.0 and all core modules via ESM without polluting globalThis', () => {
-        assert.equal(version, '0.2.0');
-        assert.equal(mw.version, '0.2.0');
+describe('mw.js v0.3.0 — Module & Exports', () => {
+    it('exports version 0.3.0 and all core modules via ESM without polluting globalThis', () => {
+        assert.equal(version, '0.3.0');
+        assert.equal(mw.version, '0.3.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(element, mw.element);
         assert.equal(h, mw.element.h);
@@ -488,6 +488,58 @@ describe('mw.element — DOM creation, patching, SVG, and URL security', () => {
         btn.dispatchEvent({ type: 'click' });
         assert.equal(first, 1, 'Expected capture listener to be removed on patch');
         assert.equal(second, 1);
+    });
+
+    it('supports conditional className arrays/objects and shorthand attrs/props/on* events with XSS protection', () => {
+        const origWarn = console.warn;
+        const warnings = [];
+        console.warn = (msg) => warnings.push(msg);
+
+        let clicked = 0;
+        let explicitClicked = 0;
+        try {
+            const box = h('div', {
+                id: 'panel-1',
+                className: ['card', false, null, ['nested', '  spaced  '], { active: true, hidden: false }]
+            });
+            assert.equal(box.getAttribute('id'), 'panel-1');
+            assert.equal(box.getAttribute('class'), 'card nested spaced active');
+
+            element.patch(box, { className: { active: false, closed: 1 } });
+            assert.equal(box.getAttribute('class'), 'closed');
+
+            const input = h('input', {
+                type: 'checkbox',
+                name: 'agree',
+                checked: true,
+                disabled: false,
+                onClick: () => clicked++
+            });
+            assert.equal(input.getAttribute('type'), 'checkbox');
+            assert.equal(input.getAttribute('name'), 'agree');
+            assert.equal(input.checked, true);
+            assert.equal(input.hasAttribute('disabled'), false);
+            input.dispatchEvent({ type: 'click' });
+            assert.equal(clicked, 1);
+
+            // Explicit attrs/event take precedence over shorthand, and unsafe shorthand href is blocked
+            const link = h('a', {
+                href: 'javascript:alert(1)',
+                title: 'short-title',
+                attrs: { title: 'explicit-title' },
+                onClick: () => clicked++,
+                event: { click: () => explicitClicked++ }
+            }, 'Go');
+            assert.equal(link.hasAttribute('href'), false);
+            assert.equal(link.getAttribute('title'), 'explicit-title');
+            assert.equal(warnings.length, 1);
+
+            link.dispatchEvent({ type: 'click' });
+            assert.equal(clicked, 1, 'Explicit event.click should override shorthand onClick');
+            assert.equal(explicitClicked, 1);
+        } finally {
+            console.warn = origWarn;
+        }
     });
 });
 
@@ -898,6 +950,41 @@ describe('mw.component — Deferred mount, bottom-up destroy, undefine/reset', (
         component.reset();
         assert.equal(component.get('parent-box'), undefined);
     });
+
+    it('render() renders empty state (with lifecycle) when items is empty and hides empty prop from item factories', () => {
+        const log = [];
+        let seenEmptyProp = false;
+
+        component.define('list-row', (opt) => {
+            if ('empty' in opt) seenEmptyProp = true;
+            return h('li', opt.item);
+        });
+
+        const ul = h('ul');
+        component.mount(ul, document.body);
+
+        const emptyResult = component.render(ul, [], 'list-row', {
+            empty: () => {
+                const el = h('li', { className: 'empty' }, 'Nothing here');
+                component.onMount(el, () => log.push('mount:empty'));
+                component.onDestroy(el, () => log.push('destroy:empty'));
+                return el;
+            }
+        });
+
+        assert.deepEqual(emptyResult, []);
+        assert.equal(ul.childNodes.length, 1);
+        assert.equal(ul.childNodes[0].textContent, 'Nothing here');
+        assert.deepEqual(log, ['mount:empty']);
+
+        // Rendering real items cleans up empty state and does not leak extra.empty
+        const items = component.render(ul, ['A', 'B'], 'list-row', {
+            empty: () => { throw new Error('Should not be called when non-empty'); }
+        });
+        assert.equal(items.length, 2);
+        assert.equal(seenEmptyProp, false);
+        assert.deepEqual(log, ['mount:empty', 'destroy:empty']);
+    });
 });
 
 describe('mw.data — Queries, adapters, interceptors, corrupt backup, and memory fallback', () => {
@@ -1026,5 +1113,40 @@ describe('mw.data — Queries, adapters, interceptors, corrupt backup, and memor
             globalThis.localStorage = origStorage;
             console.warn = origWarn;
         }
+    });
+
+    it('count() counts total/filtered records, runs interceptors, and falls back to custom adapter select()', async () => {
+        await data.insert({ key: 'tickets', data: { status: 'open', title: 'T1' } });
+        await data.insert({ key: 'tickets', data: { status: 'closed', title: 'T2' } });
+        await data.insert({ key: 'tickets', data: { status: 'open', title: 'T3' } });
+
+        assert.equal(await data.count({ key: 'tickets' }), 3);
+        assert.equal(await data.count({ key: 'tickets', query: { where: { status: 'open' }, offset: 1, limit: 1 } }), 2);
+        assert.equal(await data.count({ key: 'tickets', query: { where: (r) => r.data.title === 'T2' } }), 1);
+
+        // Interceptors observe action: 'count'
+        const actions = [];
+        data.intercept(async (ctx, next) => {
+            actions.push(ctx.action);
+            return next();
+        });
+        assert.equal(await data.count({ key: 'tickets' }), 3);
+        assert.deepEqual(actions, ['count']);
+        data.clearInterceptors();
+
+        // Custom adapter with only select() falls back automatically
+        data.use('remote-count', {
+            select: ({ query }) => {
+                const all = [{ id: 1, data: { ok: true } }, { id: 2, data: { ok: false } }];
+                return query && query.where ? all.filter((r) => r.data.ok === query.where.ok) : all;
+            }
+        });
+        assert.equal(await data.count({ key: 'remote-count' }), 2);
+        assert.equal(await data.count({ key: 'remote-count', query: { where: { ok: true } } }), 1);
+
+        // Custom adapter with explicit count() uses it directly
+        data.use('remote-count', { count: () => 42 });
+        assert.equal(await data.count({ key: 'remote-count' }), 42);
+        data.use('remote-count', null);
     });
 });

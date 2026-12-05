@@ -15,10 +15,18 @@ export type ElementChild =
     | undefined
     | ElementChild[];
 
+export type ClassNameInput =
+    | string
+    | false
+    | null
+    | undefined
+    | ClassNameInput[]
+    | Record<string, unknown>;
+
 export interface ElementOptions {
     tagName?: string;
     namespace?: string;
-    className?: string;
+    className?: ClassNameInput;
     attrs?: Record<string, string | number | boolean | null | undefined>;
     style?: Record<string, string | number | null | undefined | false>;
     props?: Record<string, unknown>;
@@ -28,6 +36,36 @@ export interface ElementOptions {
     children?: ElementChild[];
     ref?: (el: HTMLElement | SVGElement) => void;
     parent?: Node | null;
+    // Common attribute & property shorthands
+    id?: string | null;
+    name?: string | null;
+    type?: string | null;
+    placeholder?: string | null;
+    href?: string | null;
+    src?: string | null;
+    action?: string | null;
+    formaction?: string | null;
+    target?: string | null;
+    rel?: string | null;
+    title?: string | null;
+    alt?: string | null;
+    role?: string | null;
+    for?: string | null;
+    disabled?: boolean | null;
+    required?: boolean | null;
+    readonly?: boolean | null;
+    hidden?: boolean | null;
+    min?: string | number | null;
+    max?: string | number | null;
+    step?: string | number | null;
+    rows?: string | number | null;
+    cols?: string | number | null;
+    autocomplete?: string | null;
+    checked?: boolean;
+    selected?: boolean;
+    multiple?: boolean;
+    // Shorthand event handlers (e.g. onClick, onInput, onChange, onSubmit)
+    [key: `on${Capitalize<string>}`]: EventHandlerSpec | undefined;
 }
 
 export interface EventSubscribeOptions<T = unknown> {
@@ -68,6 +106,7 @@ export interface DataConfig {
 
 export interface DataAdapter {
     select?: (opt: DataOptions) => Promise<unknown> | unknown;
+    count?: (opt: DataOptions) => Promise<number> | number;
     insert?: (opt: DataOptions) => Promise<unknown> | unknown;
     update?: (opt: DataOptions) => Promise<unknown> | unknown;
     delete?: (opt: DataOptions) => Promise<unknown> | unknown;
@@ -75,7 +114,7 @@ export interface DataAdapter {
 }
 
 export interface DataActionContext<T = unknown> {
-    action: 'select' | 'insert' | 'update' | 'delete' | 'clear';
+    action: 'select' | 'count' | 'insert' | 'update' | 'delete' | 'clear';
     key: string;
     opt: DataOptions<T>;
 }
@@ -131,7 +170,7 @@ export interface MwComponentModule {
         parent: Node,
         items: Item[],
         name: string,
-        extra?: Record<string, unknown>
+        extra?: { empty?: ElementChild | (() => ElementChild); [key: string]: unknown }
     ): Array<HTMLElement | SVGElement>;
 }
 
@@ -155,6 +194,7 @@ export interface MwDataModule {
     clearInterceptors(): void;
     bind: MwDataBindModule;
     select<T = unknown, R = unknown>(opt: DataOptions<R>): Promise<T>;
+    count<R = unknown>(opt: DataOptions<R>): Promise<number>;
     insert<T = unknown>(opt: DataOptions<T>): Promise<DataRow<T>>;
     update<T = unknown>(opt: DataOptions<T>): Promise<DataRow<T> | null>;
     delete<T = unknown>(opt: DataOptions): Promise<DataRow<T> | null>;

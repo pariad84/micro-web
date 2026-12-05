@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~6.0%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.6%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~6.0 KB min+gzip`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
+빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~6.6 KB min+gzip` / `5.9 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
-**[라이브 데모 바로 실행 (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md)
+**[라이브 데모 바로 실행 (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
-| `mw.js` (원본 + JSDoc) | 52.2 KB |
-| `mw.min.js` (minify) | 17.7 KB |
-| `mw.min.js` (**gzip**) | **6.0 KB** |
-| `mw.min.js` (**brotli**) | **5.4 KB** |
+| `mw.js` (원본 + JSDoc) | 57.3 KB |
+| `mw.min.js` (minify) | 19.5 KB |
+| `mw.min.js` (**gzip**) | **6.6 KB** |
+| `mw.min.js` (**brotli**) | **5.9 KB** |
 
 ## 핵심 모듈 4가지
 
@@ -39,16 +39,16 @@
 ### 브라우저 (`<script>` CDN 바로 사용)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.2.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
   // 1. 재사용할 목록 항목 컴포넌트 정의 (item은 { id, data } 구조)
   mw.component.define('todo-item', ({ item }) =>
-    h('li', { className: 'todo' },
+    h('li', { className: ['todo', item.data.done && 'done'] },
       h('span', item.data.title),
       h('button', {
-        event: { click: () => mw.data.delete({ key: 'todos', id: item.id }) }
+        onClick: () => mw.data.delete({ key: 'todos', id: item.id })
       }, '삭제')
     )
   );
@@ -60,7 +60,9 @@
   // 3. 'todos' 데이터가 바뀔 때마다 목록 갱신
   async function refresh() {
     const rows = await mw.data.select({ key: 'todos', query: { sort: '-id' } });
-    mw.component.render(list, rows, 'todo-item');
+    mw.component.render(list, rows, 'todo-item', {
+      empty: () => h('li', '아직 할 일이 없습니다!')
+    });
   }
 
   mw.event.on({ name: 'data:todos', handler: refresh, owner: list });
@@ -89,8 +91,8 @@ const app = createInstance();
 
 ```js
 const form = h('form',
-  h('input', { attrs: { name: 'title', type: 'text' } }),
-  h('input', { attrs: { name: 'done', type: 'checkbox' } })
+  h('input', { name: 'title', type: 'text' }),
+  h('input', { name: 'done', type: 'checkbox' })
 );
 
 mw.data.bind.set(form, { title: '문서 작성', done: true });
@@ -130,7 +132,7 @@ mw.data.use('users', {
 - `element.h(tagName, [opt], ...children)` — 중첩 요소를 짧게 작성하는 단축 헬퍼
 - `element.patch(el, opt)` — 기존 요소의 속성·스타일·텍스트·자식·이벤트를 갱신(새 `children`에 재사용된 기존 노드의 리스너와 상태는 유지하고, 빠진 노드만 자동 정리)
 
-> **팁 (`attrs` vs `props`)**: HTML 속성(`type`, `placeholder`, `href`, `aria-*`)은 `attrs`에, DOM 프로퍼티(`checked`, `disabled`, `multiple`)는 `props`에 넣습니다. `text`, `value`, `className`, `style`, `event`는 자주 쓰는 단축 옵션입니다.
+> **팁 (단축 옵션 vs `attrs`/`props`)**: 자주 쓰는 속성(`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`), 프로퍼티(`checked`, `multiple`), 조건부 `className`(문자열·배열·`{ active: true }` 객체), `on*` 이벤트(`onClick`, `onInput`, `onSubmit`)는 옵션 최상위에 바로 적을 수 있습니다. 커스텀 속성이나 명시적 덮어쓰기에는 `attrs` / `props` / `event`를 사용하세요.
 
 ### 2. `mw.event`
 - `event.on({ name, handler, owner? })` / `event.once(...)` — 이벤트 구독(`'data:*'`, `'*'` 와일드카드 지원). `owner`에 DOM 노드를 넘기면 해당 노드가 제거될 때 자동 구독 해제
@@ -143,7 +145,7 @@ mw.data.use('users', {
 - `component.create({ name, parent?, ...props })`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)`
+- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)` *(목록이 비었을 때 보여줄 `{ empty }` 옵션 지원)*
 
 > **주의**: 관리되는 DOM 노드는 네이티브 `el.remove()` 대신 `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, 또는 `mw.element.patch()`로 제거해야 `onDestroy` 훅과 `owner` 이벤트가 누수 없이 정리됩니다.
 
@@ -151,7 +153,7 @@ mw.data.use('users', {
 - `data.configure({ storagePrefix })` / `getConfig()` — `localStorage` 키 접두사 설정(기본 `'mw:'`)
 - `data.use(adapter)` / `data.use(key, adapter)` — 전역 또는 특정 키의 데이터 어댑터 교체
 - `data.intercept(async (ctx, next) => ...)` / `clearInterceptors()` — CRUD 요청 전/후 훅 등록·초기화
-- `data.select / insert / update / delete / clear` — 비동기 CRUD. `select`는 `{ id }` 단건 조회 또는 `{ query: { where, sort, offset, limit } }` 조건 조회 지원. `silent: true`면 `data:<key>` 이벤트 생략, 실패 시 `'error:data'` 발행
+- `data.select / count / insert / update / delete / clear` — 비동기 CRUD. `select`는 `{ id }` 단건 조회 또는 `{ query: { where, sort, offset, limit } }` 조건 조회 지원. `count`는 페이지네이션용 전체 건수(`query.where` 반영)를 반환합니다. `silent: true`면 `data:<key>` 이벤트 생략, 실패 시 `'error:data'` 발행
 - `data.bind.get(root)` / `set(root, values)` / `reset(root)` / `use(binder)` — 폼 및 `[data-mw-bind]` 일괄 바인딩
 
 ---

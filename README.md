@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~6.0%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~6.6%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-A **zero-dependency micro UI & CRUD library** (~6.0 KB min+gzip) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
+A **zero-dependency micro UI & CRUD library** (~6.6 KB min+gzip / 5.9 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
-**[Live Demo (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md)
+**[Live Demo (Todo CRUD)](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` (unminified + JSDoc) | 52.2 KB |
-| `mw.min.js` (minified) | 17.7 KB |
-| `mw.min.js` (**gzip**) | **6.0 KB** |
-| `mw.min.js` (**brotli**) | **5.4 KB** |
+| `mw.js` (unminified + JSDoc) | 57.3 KB |
+| `mw.min.js` (minified) | 19.5 KB |
+| `mw.min.js` (**gzip**) | **6.6 KB** |
+| `mw.min.js` (**brotli**) | **5.9 KB** |
 
 ## Why `micro-web`?
 
@@ -41,16 +41,16 @@ It gives you **four simple building blocks** in one file:
 ### Browser (`<script>` via CDN)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.2.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.3.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
   // 1. Define a reusable row component (each row is { id, data })
   mw.component.define('todo-item', ({ item }) =>
-    h('li', { className: 'todo' },
+    h('li', { className: ['todo', item.data.done && 'done'] },
       h('span', item.data.title),
       h('button', {
-        event: { click: () => mw.data.delete({ key: 'todos', id: item.id }) }
+        onClick: () => mw.data.delete({ key: 'todos', id: item.id })
       }, 'Delete')
     )
   );
@@ -62,7 +62,9 @@ It gives you **four simple building blocks** in one file:
   // 3. Refresh the list whenever 'todos' changes
   async function refresh() {
     const rows = await mw.data.select({ key: 'todos', query: { sort: '-id' } });
-    mw.component.render(list, rows, 'todo-item');
+    mw.component.render(list, rows, 'todo-item', {
+      empty: () => h('li', 'No todos yet!')
+    });
   }
 
   mw.event.on({ name: 'data:todos', handler: refresh, owner: list });
@@ -91,8 +93,8 @@ Read, populate, and reset form inputs in one call — automatically handling `ch
 
 ```js
 const form = h('form',
-  h('input', { attrs: { name: 'title', type: 'text' } }),
-  h('input', { attrs: { name: 'done', type: 'checkbox' } })
+  h('input', { name: 'title', type: 'text' }),
+  h('input', { name: 'done', type: 'checkbox' })
 );
 
 mw.data.bind.set(form, { title: 'Write docs', done: true });
@@ -132,7 +134,7 @@ mw.data.use('users', {
 - `element.h(tagName, [opt], ...children)` — Shorter helper for building nested trees.
 - `element.patch(el, opt)` — Update an existing element in place. Existing child nodes passed back in `children` keep their listeners and lifecycle; removed children are cleaned up automatically.
 
-> **Quick tip (`attrs` vs `props`)**: Use `attrs` for HTML attributes (`type`, `placeholder`, `href`, `aria-*`) and `props` for DOM properties (`checked`, `disabled`, `multiple`). Use `text`, `value`, `className`, `style`, and `event` as convenient shortcuts.
+> **Quick tip (shorthands vs `attrs`/`props`)**: Common attributes (`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`), properties (`checked`, `multiple`), conditional `className` (string, array, or `{ active: true }` map), and `on*` handlers (`onClick`, `onInput`, `onSubmit`) can be passed directly on the options object. Use `attrs` / `props` / `event` for custom attributes or explicit overrides.
 
 ### 2. `mw.event`
 - `event.on({ name, handler, owner? })` / `event.once(...)` — Listen to exact event names or trailing wildcards (`'data:*'`, `'*'`). Passing a DOM node as `owner` automatically unsubscribes when that node is destroyed.
@@ -145,7 +147,7 @@ mw.data.use('users', {
 - `component.create({ name, parent?, ...props })`
 - `component.onMount(el, fn)` / `onDestroy(el, fn)`
 - `component.mount(target, parent)` / `destroy(target)` / `swap(oldEl, newEl)`
-- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)`
+- `component.clear(parent)` / `replaceChildren(parent, nodes)` / `render(parent, items, name, extra?)` *(pass `{ empty }` in `extra` to render an empty state when `items` is empty)*
 
 > **Important**: Always remove managed elements with `mw.component.destroy()`, `clear()`, `swap()`, `replaceChildren()`, `render()`, or `mw.element.patch()` instead of native `el.remove()`, so `onDestroy` hooks and `owner`-bound event listeners are cleaned up properly.
 
@@ -153,7 +155,7 @@ mw.data.use('users', {
 - `data.configure({ storagePrefix })` / `getConfig()` — Prefix keys in `localStorage` (default `'mw:'`).
 - `data.use(adapter)` / `data.use(key, adapter)` — Replace the storage adapter globally or for a single key.
 - `data.intercept(async (ctx, next) => ...)` / `clearInterceptors()` — Add or remove CRUD request hooks.
-- `data.select / insert / update / delete / clear` — Async CRUD methods. `select` supports `{ id }` or `{ query: { where, sort, offset, limit } }`. Pass `silent: true` to skip `data:<key>` events; errors emit `'error:data'`.
+- `data.select / count / insert / update / delete / clear` — Async CRUD methods. `select` supports `{ id }` or `{ query: { where, sort, offset, limit } }`; `count` returns the total matching `query.where` for pagination. Pass `silent: true` to skip `data:<key>` events; errors emit `'error:data'`.
 - `data.bind.get(root)` / `set(root, values)` / `reset(root)` / `use(binder)` — Form and `[data-mw-bind]` helpers.
 
 ---
