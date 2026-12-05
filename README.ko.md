@@ -1,13 +1,13 @@
 # micro-web (`mw.js` v1.0.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 33.9 KB | 12.9 KB | **4.8 KB** | **4.3 KB** |
+| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
 | `mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
 ## 코어 4모듈 + 선택 확장팩 (100% 단일 오브젝트 인자)
@@ -97,7 +97,7 @@ const app = createInstance().use({ plugin: store });
 
 ### 2. `mw.component`
 - `render({ target, ...props })` — `h()`와 완전히 동일한 평탄 키(`text`, `children`, `class`, `classToggle`, `style`, `on*`, `delegate`, 속성)로 요소 수정 및 자식 일괄 교체 (`children: null` 시 비우기)
-- `render({ target, items, create, update?, key?, empty? })` — `create(item, index) => Node`로 배열 렌더링 (`key` + `update` 시 키 기반 DOM 재사용, `empty` 빈 상태 지원)
+- `render({ target, items, create, key?, empty? })` — `create(item, index) => Node`로 배열 렌더링 (`key` 사용 시 `{ el, update(item, index) }`를 반환해 `querySelector` 없이 키 기반 DOM 재사용, `empty` 빈 상태 지원)
 - `clear({ target })` / `destroy({ target })` — DOM 제거 + 연결된 리스너·구독 자동 정리
 
 ### 3. `mw.event`

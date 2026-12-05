@@ -363,12 +363,17 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
         assert.equal(host.childNodes.length, 0);
     });
 
-    it('renders component lists (unkeyed & keyed with minimal DOM moves + empty state)', () => {
+    it('renders component lists (unkeyed & keyed { el, update } with minimal DOM moves + empty state)', () => {
         const ul = h({ tag: 'ul' });
         component.render({ target: document.body, children: ul });
 
-        const createRow = (item) => h({ tag: 'li', 'data-id': item.id, text: item.title });
-        const updateRow = (el, item) => component.render({ target: el, text: item.title });
+        const createRow = (item) => {
+            const li = h({ tag: 'li', 'data-id': item.id, text: item.title });
+            return {
+                el: li,
+                update: (next) => component.render({ target: li, text: next.title })
+            };
+        };
 
         // Empty state
         component.render({
@@ -376,7 +381,6 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
             items: [],
             key: 'id',
             create: createRow,
-            update: updateRow,
             empty: () => h({ tag: 'li', text: 'Empty' })
         });
         assert.equal(ul.childNodes[0].textContent, 'Empty');
@@ -386,12 +390,11 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
             target: ul,
             items: [{ id: 1, title: 'A' }, { id: 2, title: 'B' }, { id: 3, title: 'C' }],
             key: 'id',
-            create: createRow,
-            update: updateRow
+            create: createRow
         });
         assert.equal(n1.length, 3);
 
-        // Same order -> 0 insertBefore calls (even with inline create/update arrows)
+        // Same order -> 0 insertBefore calls (reuses row closure update even with inline create)
         let moves = 0;
         const origInsert = ul.insertBefore.bind(ul);
         ul.insertBefore = (node, ref) => { moves++; return origInsert(node, ref); };
@@ -400,8 +403,7 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
             target: ul,
             items: [{ id: 1, title: 'A1' }, { id: 2, title: 'B1' }, { id: 3, title: 'C1' }],
             key: 'id',
-            create: (item) => h({ tag: 'li', 'data-id': item.id, text: item.title }),
-            update: (el, item) => component.render({ target: el, text: item.title })
+            create: () => { throw new Error('should reuse keyed row'); }
         });
         assert.equal(moves, 0);
         assert.equal(n2[0], n1[0]);
@@ -412,14 +414,13 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
             target: ul,
             items: [{ id: 3, title: 'C2' }, { id: 4, title: 'D2' }, { id: 1, title: 'A2' }],
             key: 'id',
-            create: createRow,
-            update: updateRow
+            create: createRow
         });
         assert.equal(n3[0], n1[2]);
         assert.equal(n3[2], n1[0]);
         assert.deepEqual(ul.childNodes.map((n) => n.textContent), ['C2', 'D2', 'A2']);
 
-        // Unkeyed list render
+        // Unkeyed list render (plain DOM Node return)
         const plain = component.render({
             target: ul,
             items: ['X', 'Y'],

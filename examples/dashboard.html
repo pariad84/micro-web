@@ -901,16 +901,15 @@
             { key: 'score', label: '성과', num: true }
         ];
 
-        function formatRowData(r) {
-            return {
-                id: `#${r.id}`,
-                name: r.name,
-                dept: r.dept,
-                role: r.role,
-                statusText: STATUS_LABEL[r.status],
-                salary: fmtSalary(r.salary),
-                scoreText: String(r.score)
-            };
+        function renderSkills(target, skills) {
+            render({
+                target,
+                children: h({
+                    tag: 'span',
+                    class: 'skills',
+                    children: skills.map((s) => h({ tag: 'span', class: 'skill-tag', text: s }))
+                })
+            });
         }
 
         function mountGridView() {
@@ -928,6 +927,13 @@
                 }
             });
 
+            const sortHeaders = COLS.map((c) => h({
+                tag: 'th',
+                class: ['sortable', c.num && 'num'],
+                'data-sort': c.key,
+                text: c.label
+            }));
+
             const headerRow = h({
                 tag: 'tr',
                 delegate: {
@@ -944,12 +950,7 @@
                 },
                 children: [
                     h({ tag: 'th', children: masterCheck }),
-                    ...COLS.map((c) => h({
-                        tag: 'th',
-                        class: ['sortable', c.num && 'num'],
-                        'data-sort': c.key,
-                        text: c.label
-                    })),
+                    ...sortHeaders,
                     h({ tag: 'th', text: '스킬' }),
                     h({ tag: 'th', text: '관리' })
                 ]
@@ -987,17 +988,16 @@
                 const t0 = performance.now();
                 const { pageRows } = cachedView;
 
-                // 정렬 표시 갱신
-                headerRow.querySelectorAll('th[data-sort]').forEach((th) => {
-                    const key = th.getAttribute('data-sort');
-                    const col = COLS.find((c) => c.key === key);
-                    const isSorted = state.sortField === key;
+                // 정렬 표시 갱신 (querySelector 없이 직접 참조)
+                for (let i = 0; i < COLS.length; i++) {
+                    const col = COLS[i];
+                    const isSorted = state.sortField === col.key;
                     render({
-                        target: th,
+                        target: sortHeaders[i],
                         classToggle: { sorted: isSorted },
                         text: col.label + (isSorted ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '')
                     });
-                });
+                }
 
                 // 마스터 체크박스 checked / indeterminate 동기화
                 const selInPage = pageRows.filter((r) => state.selected.has(r.id)).length;
@@ -1007,26 +1007,33 @@
                     indeterminate: selInPage > 0 && selInPage < pageRows.length
                 });
 
-                // 키 기반 행 렌더링 (정렬/수정/선택 시 기존 <tr> 재사용)
+                // 키 기반 행 렌더링 — create가 { el, update } 클로저 반환 (querySelector 0회!)
                 render({
                     target: tbody,
                     items: pageRows,
                     key: 'id',
                     create: (r) => {
+                        const chk = h({ tag: 'input', type: 'checkbox', 'data-sel': r.id });
+                        const nameTd = h({ tag: 'td', style: { fontWeight: 600 } });
+                        const deptTd = h({ tag: 'td' });
+                        const roleTd = h({ tag: 'td' });
+                        const badge = h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status', title: '클릭하여 상태 변경' });
+                        const salaryTd = h({ tag: 'td', class: 'num' });
+                        const fill = h({ tag: 'div', class: 'score-fill' });
+                        const scoreSpan = h({ tag: 'span' });
+                        const skillsCell = h({ tag: 'td' });
+
                         const tr = h({
                             tag: 'tr',
                             'data-id': r.id,
                             children: [
-                                h({ tag: 'td', children: h({ tag: 'input', type: 'checkbox', 'data-sel': r.id }) }),
-                                h({ tag: 'td', class: 'num', 'data-mw-bind': 'id' }),
-                                h({ tag: 'td', style: { fontWeight: 600 }, 'data-mw-bind': 'name' }),
-                                h({ tag: 'td', 'data-mw-bind': 'dept' }),
-                                h({ tag: 'td', 'data-mw-bind': 'role' }),
-                                h({
-                                    tag: 'td',
-                                    children: h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status', 'data-mw-bind': 'statusText', title: '클릭하여 상태 변경' })
-                                }),
-                                h({ tag: 'td', class: 'num', 'data-mw-bind': 'salary' }),
+                                h({ tag: 'td', children: chk }),
+                                h({ tag: 'td', class: 'num', text: `#${r.id}` }),
+                                nameTd,
+                                deptTd,
+                                roleTd,
+                                h({ tag: 'td', children: badge }),
+                                salaryTd,
                                 h({
                                     tag: 'td',
                                     class: 'num',
@@ -1034,12 +1041,12 @@
                                         tag: 'span',
                                         class: 'score-bar',
                                         children: [
-                                            h({ tag: 'span', class: 'score-track', children: h({ tag: 'div', class: 'score-fill' }) }),
-                                            h({ tag: 'span', 'data-mw-bind': 'scoreText' })
+                                            h({ tag: 'span', class: 'score-track', children: fill }),
+                                            scoreSpan
                                         ]
                                     })
                                 }),
-                                h({ tag: 'td', class: 'skills-cell' }),
+                                skillsCell,
                                 h({
                                     tag: 'td',
                                     children: [
@@ -1049,10 +1056,33 @@
                                 })
                             ]
                         });
-                        patchGridRow(tr, r);
-                        return tr;
+
+                        let prevRec = null;
+                        let prevSel = null;
+                        const update = (next) => {
+                            const isSel = state.selected.has(next.id);
+                            if (prevRec === next && prevSel === isSel) return;
+                            if (prevSel !== isSel) {
+                                prevSel = isSel;
+                                render({ target: tr, classToggle: { selected: isSel } });
+                                render({ target: chk, checked: isSel });
+                            }
+                            if (prevRec !== next) {
+                                prevRec = next;
+                                render({ target: nameTd, text: next.name });
+                                render({ target: deptTd, text: next.dept });
+                                render({ target: roleTd, text: next.role });
+                                render({ target: badge, class: ['status-badge', 'status-' + next.status], text: STATUS_LABEL[next.status] });
+                                render({ target: salaryTd, text: fmtSalary(next.salary) });
+                                render({ target: fill, style: { width: next.score + '%', background: DEPT_COLORS[next.dept] } });
+                                render({ target: scoreSpan, text: String(next.score) });
+                                renderSkills(skillsCell, next.skills);
+                            }
+                        };
+
+                        update(r);
+                        return { el: tr, update };
                     },
-                    update: (tr, r) => patchGridRow(tr, r),
                     empty: () => h({
                         tag: 'tr',
                         children: h({ tag: 'td', colspan: 10, class: 'empty', text: '조건에 맞는 인원이 없습니다.' })
@@ -1068,29 +1098,6 @@
             on({ name: 'grid:filter', owner: tableWrap, handler: syncGrid });
             on({ name: 'grid:select', owner: tableWrap, handler: syncGrid });
             syncGrid();
-        }
-
-        function patchGridRow(tr, r) {
-            set({ target: tr, values: formatRowData(r) });
-            const isSel = state.selected.has(r.id);
-            render({ target: tr, classToggle: { selected: isSel } });
-            const chk = tr.querySelector('input[data-sel]');
-            if (chk) render({ target: chk, checked: isSel });
-            const badge = tr.querySelector('.status-badge');
-            if (badge) render({ target: badge, class: ['status-badge', 'status-' + r.status] });
-            const fill = tr.querySelector('.score-fill');
-            if (fill) render({ target: fill, style: { width: r.score + '%', background: DEPT_COLORS[r.dept] } });
-            const skillsCell = tr.querySelector('.skills-cell');
-            if (skillsCell) {
-                render({
-                    target: skillsCell,
-                    children: h({
-                        tag: 'span',
-                        class: 'skills',
-                        children: r.skills.map((s) => h({ tag: 'span', class: 'skill-tag', text: s }))
-                    })
-                });
-            }
         }
 
         function mountCardView() {
@@ -1122,6 +1129,15 @@
                     items: pageRows,
                     key: 'id',
                     create: (r) => {
+                        const chk = h({ tag: 'input', type: 'checkbox', 'data-sel': r.id });
+                        const nameEl = h({ tag: 'div', class: 'emp-name' });
+                        const roleEl = h({ tag: 'div', class: 'emp-sub' });
+                        const badge = h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status' });
+                        const deptEl = h({ tag: 'div', class: 'emp-sub' });
+                        const skillsCell = h({ tag: 'div' });
+                        const salaryEl = h({ tag: 'span' });
+                        const scoreEl = h({ tag: 'strong' });
+
                         const card = h({
                             tag: 'div',
                             class: 'emp-card',
@@ -1134,28 +1150,19 @@
                                         h({
                                             tag: 'label',
                                             style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' },
-                                            children: [
-                                                h({ tag: 'input', type: 'checkbox', 'data-sel': r.id }),
-                                                h({
-                                                    tag: 'div',
-                                                    children: [
-                                                        h({ tag: 'div', class: 'emp-name', 'data-mw-bind': 'name' }),
-                                                        h({ tag: 'div', class: 'emp-sub', 'data-mw-bind': 'role' })
-                                                    ]
-                                                })
-                                            ]
+                                            children: [chk, h({ tag: 'div', children: [nameEl, roleEl] })]
                                         }),
-                                        h({ tag: 'span', class: 'status-badge', 'data-act': 'cycle-status', 'data-mw-bind': 'statusText' })
+                                        badge
                                     ]
                                 }),
-                                h({ tag: 'div', class: 'emp-sub', 'data-mw-bind': 'dept' }),
-                                h({ tag: 'div', class: 'skills-cell' }),
+                                deptEl,
+                                skillsCell,
                                 h({
                                     tag: 'div',
                                     class: 'emp-metrics',
                                     children: [
-                                        h({ tag: 'span', 'data-mw-bind': 'salary' }),
-                                        h({ tag: 'span', children: ['성과 ', h({ tag: 'strong', 'data-mw-bind': 'scoreText' }), '점'] }),
+                                        salaryEl,
+                                        h({ tag: 'span', children: ['성과 ', scoreEl, '점'] }),
                                         h({
                                             tag: 'span',
                                             children: [
@@ -1167,10 +1174,32 @@
                                 })
                             ]
                         });
-                        patchGridRow(card, r);
-                        return card;
+
+                        let prevRec = null;
+                        let prevSel = null;
+                        const update = (next) => {
+                            const isSel = state.selected.has(next.id);
+                            if (prevRec === next && prevSel === isSel) return;
+                            if (prevSel !== isSel) {
+                                prevSel = isSel;
+                                render({ target: card, classToggle: { selected: isSel } });
+                                render({ target: chk, checked: isSel });
+                            }
+                            if (prevRec !== next) {
+                                prevRec = next;
+                                render({ target: nameEl, text: next.name });
+                                render({ target: roleEl, text: next.role });
+                                render({ target: deptEl, text: next.dept });
+                                render({ target: badge, class: ['status-badge', 'status-' + next.status], text: STATUS_LABEL[next.status] });
+                                render({ target: salaryEl, text: fmtSalary(next.salary) });
+                                render({ target: scoreEl, text: String(next.score) });
+                                renderSkills(skillsCell, next.skills);
+                            }
+                        };
+
+                        update(r);
+                        return { el: card, update };
                     },
-                    update: (card, r) => patchGridRow(card, r),
                     empty: () => h({ tag: 'div', class: 'empty', text: '조건에 맞는 인원이 없습니다.' })
                 });
 

@@ -55,11 +55,18 @@ export interface MwElementModule {
     svg(spec: ElementSpec): SVGElement;
 }
 
+export type RowCreateResult<Item = unknown> =
+    | HTMLElement
+    | SVGElement
+    | {
+        el: HTMLElement | SVGElement;
+        update?: (item: Item, index: number) => void;
+    };
+
 export interface RenderListSpec<Item = unknown> {
     target: Node | null | undefined;
     items: Item[];
-    create: (item: Item, index: number) => HTMLElement | SVGElement;
-    update?: (el: HTMLElement | SVGElement, item: Item, index: number) => void;
+    create: (item: Item, index: number) => RowCreateResult<Item>;
     key?: string | ((item: Item, index: number) => string | number);
     empty?: ElementChild | (() => ElementChild);
 }

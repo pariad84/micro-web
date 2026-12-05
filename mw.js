@@ -557,7 +557,6 @@
                     if (typeof createFn !== 'function') {
                         throw new Error('mw.component.render needs a "create" function');
                     }
-                    const updateFn = typeof opt.update === 'function' ? opt.update : null;
 
                     if (list.length === 0) {
                         const empty = (opt.empty !== undefined && opt.empty !== null && opt.empty !== false)
@@ -598,8 +597,10 @@
                                 oldMap.delete(k);
                                 nextMap.set(k, existing);
                                 keptSet.add(existing);
-                                if (updateFn) {
-                                    try { updateFn(existing, item, i); }
+                                const rowMeta = metaMap.get(existing);
+                                const rowUpdate = rowMeta && rowMeta.rowUpdate;
+                                if (rowUpdate) {
+                                    try { rowUpdate(item, i); }
                                     catch (err) { console.error('[mw.component] error in update:', err); }
                                 } else if (!warned) {
                                     warned = true;
@@ -607,9 +608,13 @@
                                 }
                                 ordered.push(existing);
                             } else {
-                                const el = createFn(item, i);
+                                const res = createFn(item, i);
+                                const el = isDomNode(res) ? res : (isPlainObject(res) ? res.el : null);
                                 if (!isDomNode(el)) {
-                                    throw new Error('mw.component.render: "create" must return a DOM Node');
+                                    throw new Error('mw.component.render: "create" must return a DOM Node or { el, update }');
+                                }
+                                if (res !== el && typeof res.update === 'function') {
+                                    ensureMeta(el).rowUpdate = res.update;
                                 }
                                 if (!nextMap.has(k)) nextMap.set(k, el);
                                 keptSet.add(el);
@@ -643,9 +648,10 @@
                     const frag = document.createDocumentFragment();
                     const created = [];
                     for (let i = 0; i < list.length; i++) {
-                        const el = createFn(list[i], i);
+                        const res = createFn(list[i], i);
+                        const el = isDomNode(res) ? res : (isPlainObject(res) ? res.el : null);
                         if (!isDomNode(el)) {
-                            throw new Error('mw.component.render: "create" must return a DOM Node');
+                            throw new Error('mw.component.render: "create" must return a DOM Node or { el, update }');
                         }
                         frag.appendChild(el);
                         created.push(el);

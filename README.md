@@ -1,12 +1,12 @@
 # micro-web (`mw.js` v1.0.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 33.9 KB | 12.9 KB | **4.8 KB** | **4.3 KB** |
+| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
 | `mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
 ## Core 4 Modules + Optional Extension (100% Object Arguments)
@@ -98,7 +98,7 @@ Pass attributes, properties, children, and events directly in one object:
 
 ### 2. `mw.component`
 - `render({ target, ...props })` — Update an element using the exact same flat keys as `h()` (`text`, `children`, `class`, `classToggle`, `style`, `on*`, `delegate`, attributes). Passing `children` replaces children in a single `DocumentFragment` batch (`children: null` clears).
-- `render({ target, items, create, update?, key?, empty? })` — Render a list with `create(item, index) => Node`. Pass `key` + `update(el, item, index)` for keyed DOM reuse & `empty` for empty state.
+- `render({ target, items, create, key?, empty? })` — Render a list with `create(item, index) => Node` (or `{ el, update(item, index) }` for zero-querySelector keyed DOM reuse). Pass `empty` for empty state.
 - `clear({ target })` / `destroy({ target })` — Remove nodes and auto-clean all attached listeners, delegates, and `owner`-bound subscriptions.
 
 ### 3. `mw.event`
