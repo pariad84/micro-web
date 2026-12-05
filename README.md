@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.0.0)
+# micro-web (`mw.js` v1.1.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
@@ -9,6 +9,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / *
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
 | `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
+| `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
 
 ## Design Principles
 
@@ -90,17 +91,19 @@ Drop a single `<script>` tag — no bundler or server required:
 </script>
 ```
 
-### Optional Plugins: `mw.store` & `mw.router`
+### Optional Plugins: `mw.store`, `mw.router`, `mw.ui`
 
-Load `plugins/mw.store.min.js` or `plugins/mw.router.min.js` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
+Load `plugins/mw.store.min.js`, `plugins/mw.router.min.js`, or `plugins/mw.ui.min.js` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
 import router from 'micro-web/router';
+import ui from 'micro-web/ui';
 
 use({ plugin: store, options: { prefix: 'app:' } });
 use({ plugin: router, options: { mode: 'hash' } });
+use({ plugin: ui, options: { injectStyles: true } }); // pass false for headless mode
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: 'Buy milk', done: false } });
@@ -116,8 +119,12 @@ const appRouter = mw.router({
   notFound: ({ path }) => h({ tag: 'p', text: `404: ${path}` })
 }).start();
 
+if (await mw.ui.confirm({ title: 'Delete?', message: 'Cannot be undone.', danger: true })) {
+  mw.ui.toast({ message: 'Deleted.', type: 'success' });
+}
+
 // Isolated instance (for micro-frontends or tests)
-const app = createInstance().use({ plugin: store }).use({ plugin: router });
+const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui });
 ```
 
 ### Writing a Custom Plugin (`mw.use`)
@@ -182,6 +189,19 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `router.href({ path, query? })` | Build a mode-aware URL for `<a href>` (`#/path` in hash mode, `<base>/path` in history mode) |
 | `router.on({ handler, owner? })` | Subscribe to `router:change` (`{ to, from }`) with optional DOM `owner` auto-cleanup |
 
+### Optional Plugin — `plugins/mw.ui.js` (6 methods)
+
+Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (override variables to theme, or pass `injectStyles: false` for headless mode):
+
+| Method | Purpose |
+| --- | --- |
+| `mw.ui.configure({ injectStyles?, toastPosition?, toastDuration? })` | Configure style injection and default toast position/duration |
+| `mw.ui.toast({ message, type?, duration?, position?, action?, onClose? })` | Show notification toast (`info` \| `success` \| `warn` \| `error`, optional action button); returns `{ el, close() }` |
+| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | Open accessible dialog (`role="dialog"`, stacked ESC handling, scroll lock, focus restore); returns `{ el, dialogEl, close() }` |
+| `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | Promise-based confirmation modal resolving to `boolean` |
+| `mw.ui.tabs({ target?, items, active?, onChange? })` | Accessible ARIA tabs (`ArrowLeft`/`ArrowRight`/`Home`/`End`, lazy content, `owner` cleanup); returns `{ el, select({ id }), current(), destroy() }` |
+| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | Accessible dropdown menu (single-open, outside click & ESC close, arrow navigation); returns `{ el, open(), close(), toggle(), isOpen(), destroy() }` |
+
 ---
 
 ## Module Details
@@ -216,6 +236,7 @@ Open directly in a browser — zero build step:
 - **[examples/dashboard.html](./examples/dashboard.html)** *(Core only)* — 500-Row Data Grid & Live SVG Analytics Dashboard (live SVG Bar & Donut charts, 500-row keyed sorting in ~14 ms, Grid ↔ Card view switching with `owner` auto-cleanup, `indeterminate` bulk selection, full-control modal editor, `grid:*` wildcard monitor)
 - **[examples/issues.html](./examples/issues.html)** *(Core + `mw.store`)* — Mini Issue Tracker with `localStorage` persistence, Kanban ↔ Paginated Table view switching, single & batch CRUD (`add`/`set`/`remove`/`clear`), built-in `mw.store` filtering/sorting/pagination, and `store:*` wildcard monitor
 - **[examples/spa.html](./examples/spa.html)** *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
+- **[examples/ui.html](./examples/ui.html)** *(Core + `mw.ui`)* — UI Primitives Showcase demonstrating all 5 widgets (`toast`, `modal`, stacked `confirm`, `dropdown`, `tabs`) plus instant Dark/Light theming via `--mw-ui-*` CSS variables
 
 ---
 

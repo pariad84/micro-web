@@ -1,7 +1,7 @@
 {
   "name": "micro-web",
-  "version": "1.0.0",
-  "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store & mw.router plugins",
+  "version": "1.1.0",
+  "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store, mw.router & mw.ui plugins",
   "author": "pariad84",
   "license": "MIT",
   "keywords": [
@@ -62,6 +62,16 @@
       "require": {
         "types": "./plugins/mw.router.d.ts",
         "default": "./plugins/mw.router.js"
+      }
+    },
+    "./ui": {
+      "import": {
+        "types": "./plugins/mw.ui.d.ts",
+        "default": "./plugins/mw.ui.mjs"
+      },
+      "require": {
+        "types": "./plugins/mw.ui.d.ts",
+        "default": "./plugins/mw.ui.js"
       }
     }
   },

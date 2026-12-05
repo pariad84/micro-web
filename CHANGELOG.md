@@ -2,12 +2,14 @@
 
 All notable changes to `micro-web` are documented in this file.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-05
 
 - **Optional Router Plugin (`plugins/mw.router.js` — 3.2 KB gzip / 2.9 KB brotli)**:
   - **`mw.router({ target?, routes, mode?, base?, initialPath?, notFound?, before?, interceptLinks? })`**: Zero-dependency SPA router supporting `hash`, `history` (with `base` prefix and same-origin `<a>` interception), and `memory` modes; static, `:param`, and `*` wildcard matching; query parsing & serialization (with prototype-pollution guard); sync/async `before` guards & `render` views with stale-navigation cancellation; automatic outlet cleanup via `mw.component.render`; `router:change` event emission; `micro-web/router` subpath export + browser auto-registration.
+- **Optional UI Primitives Plugin (`plugins/mw.ui.js` — 4.7 KB gzip / 4.2 KB brotli)**:
+  - **`mw.ui` (`configure`, `toast`, `modal`, `confirm`, `tabs`, `dropdown`)**: 5 accessible zero-dependency interactive widgets with auto-injected `--mw-ui-*` CSS-variable styles (opt-out via `injectStyles: false`), stacked modal ESC & scroll-lock management, Promise-based `confirm()`, lazy tab panels with `owner` cleanup, single-open dropdowns, `micro-web/ui` subpath export + browser auto-registration.
 - **Examples**:
-  - Added `examples/spa.html` (Core + `mw.store` + `mw.router` multi-page notes SPA).
+  - Added `examples/spa.html` (Core + `mw.store` + `mw.router` multi-page notes SPA) and `examples/ui.html` (Core + `mw.ui` showcase with live Dark/Light CSS-variable theming).
 
 ## [1.0.0] - 2026-12-05
 

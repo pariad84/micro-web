@@ -11,7 +11,8 @@ const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
 const targets = [
     { src: 'mw.js', out: 'mw.min.js' },
     { src: 'plugins/mw.store.js', out: 'plugins/mw.store.min.js' },
-    { src: 'plugins/mw.router.js', out: 'plugins/mw.router.min.js' }
+    { src: 'plugins/mw.router.js', out: 'plugins/mw.router.min.js' },
+    { src: 'plugins/mw.ui.js', out: 'plugins/mw.ui.min.js' }
 ];
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(2)} KB (${bytes} B)`;

@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web — UI Primitives Showcase (Core + mw.ui)</title>
+    <style>
+        :root {
+            --page-bg: #f5f7fb;
+            --page-card: #ffffff;
+            --page-ink: #0f172a;
+            --page-muted: #64748b;
+            --page-line: #e2e8f0;
+        }
+        body.dark {
+            --page-bg: #0f172a;
+            --page-card: #1e293b;
+            --page-ink: #f8fafc;
+            --page-muted: #94a3b8;
+            --page-line: #334155;
+            /* Override mw.ui CSS variables for instant dark theme */
+            --mw-ui-bg: #0f172a;
+            --mw-ui-surface: #1e293b;
+            --mw-ui-ink: #f8fafc;
+            --mw-ui-muted: #94a3b8;
+            --mw-ui-border: #334155;
+            --mw-ui-accent: #6366f1;
+            --mw-ui-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--page-bg);
+            color: var(--page-ink);
+            line-height: 1.5;
+            padding: 24px 16px 64px;
+            transition: background .15s, color .15s;
+        }
+        .wrap { max-width: 920px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(59, 91, 219, .14);
+            color: var(--mw-ui-accent, #3b5bdb);
+            white-space: nowrap;
+        }
+        .grid { display: grid; gap: 16px; }
+        .card {
+            background: var(--page-card);
+            border: 1px solid var(--page-line);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .card h2 { margin: 0 0 6px; font-size: 16px; }
+        .card p.desc { margin: 0 0 14px; font-size: 13px; color: var(--page-muted); }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .log-box {
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: var(--page-bg);
+            border: 1px solid var(--page-line);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+            color: var(--page-muted);
+        }
+        .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+        .field label { font-size: 13px; font-weight: 600; }
+        .field input {
+            font: inherit;
+            font-size: 14px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--page-line);
+            background: var(--page-bg);
+            color: var(--page-ink);
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <script src="../mw.min.js"></script>
+    <script src="../plugins/mw.ui.min.js"></script>
+    <script>
+        (function() {
+            const { h } = mw.element;
+            const { render } = mw.component;
+
+            const logBox = h({ tag: 'div', class: 'log-box', id: 'event-log', text: 'Ready — try any widget above.' });
+            function setLog(msg) {
+                render({ target: logBox, text: msg });
+            }
+
+            // 1. Theme toggle (demonstrates CSS-variable theming)
+            let dark = false;
+            const themeBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'mw-btn',
+                id: 'theme-btn',
+                text: 'Dark Theme',
+                onClick: () => {
+                    dark = !dark;
+                    document.body.classList.toggle('dark', dark);
+                    render({ target: themeBtn, text: dark ? 'Light Theme' : 'Dark Theme' });
+                    mw.ui.toast({ message: dark ? 'Dark CSS variables applied' : 'Light theme restored', type: 'info', duration: 2200 });
+                }
+            });
+
+            // 2. Toast section
+            const toastCard = h({
+                tag: 'section',
+                class: 'card',
+                children: [
+                    h({ tag: 'h2', text: '1. Toast Notifications' }),
+                    h({ tag: 'p', class: 'desc', text: 'Auto-dismissing or sticky toasts with info/success/warn/error variants and optional Undo action.' }),
+                    h({
+                        tag: 'div',
+                        class: 'row',
+                        children: [
+                            h({
+                                tag: 'button',
+                                type: 'button',
+                                class: 'mw-btn mw-btn-primary',
+                                text: 'Success Toast',
+                                onClick: () => mw.ui.toast({ message: 'Changes saved successfully.', type: 'success' })
+                            }),
+                            h({
+                                tag: 'button',
+                                type: 'button',
+                                class: 'mw-btn',
+                                text: 'Warning Toast',
+                                onClick: () => mw.ui.toast({ message: 'Storage is 85% full.', type: 'warn' })
+                            }),
+                            h({
+                                tag: 'button',
+                                type: 'button',
+                                class: 'mw-btn mw-btn-danger',
+                                text: 'Error + Undo Action',
+                                onClick: () => mw.ui.toast({
+                                    message: 'Item archived.',
+                                    type: 'error',
+                                    duration: 0,
+                                    action: {
+                                        label: 'Undo',
+                                        onClick: () => setLog('Toast action clicked: Undo restored item.')
+                                    }
+                                })
+                            })
+                        ]
+                    })
+                ]
+            });
+
+            // 3. Modal & Confirm section
+            function openFormModal() {
+                const form = h({
+                    tag: 'form',
+                    id: 'profile-form',
+                    children: [
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', for: 'm-name', text: 'Project Name' }),
+                                h({ tag: 'input', id: 'm-name', name: 'project', type: 'text', value: 'micro-web' })
+                            ]
+                        }),
+                        h({
+                            tag: 'div',
+                            class: 'field',
+                            children: [
+                                h({ tag: 'label', for: 'm-owner', text: 'Owner' }),
+                                h({ tag: 'input', id: 'm-owner', name: 'owner', type: 'text', value: 'pariad84' })
+                            ]
+                        })
+                    ]
+                });
+
+                const m = mw.ui.modal({
+                    title: 'Edit Project Metadata',
+                    width: '480px',
+                    body: form,
+                    footer: [
+                        h({
+                            tag: 'button',
+                            type: 'button',
+                            class: 'mw-btn',
+                            text: 'Open Stacked Confirm',
+                            onClick: async () => {
+                                const ok = await mw.ui.confirm({
+                                    title: 'Reset Fields?',
+                                    message: 'This stacked confirm sits above the form modal. Pressing ESC closes only this top dialog.',
+                                    confirmText: 'Reset',
+                                    danger: true
+                                });
+                                if (ok) {
+                                    mw.data.reset({ target: form });
+                                    setLog('Stacked confirm accepted: form reset.');
+                                } else {
+                                    setLog('Stacked confirm cancelled.');
+                                }
+                            }
+                        }),
+                        h({
+                            tag: 'button',
+                            type: 'button',
+                            class: 'mw-btn',
+                            text: 'Cancel',
+                            onClick: () => m.close()
+                        }),
+                        h({
+                            tag: 'button',
+                            type: 'button',
+                            class: 'mw-btn mw-btn-primary',
+                            text: 'Save',
+                            onClick: () => {
+                                const data = mw.data.get({ target: form });
+                                setLog('Modal saved: ' + JSON.stringify(data));
+                                mw.ui.toast({ message: 'Saved project "' + (data.project || '(untitled)') + '"', type: 'success' });
+                                m.close();
+                            }
+                        })
+                    ]
+                });
+            }
+
+            const modalCard = h({
+                tag: 'section',
+                class: 'card',
+                children: [
+                    h({ tag: 'h2', text: '2. Modal & Async Confirm' }),
+                    h({ tag: 'p', class: 'desc', text: 'Accessible dialog with ESC/backdrop closing, stacked modal support, focus restore, and Promise-based confirm().' }),
+                    h({
+                        tag: 'div',
+                        class: 'row',
+                        children: [
+                            h({
+                                tag: 'button',
+                                type: 'button',
+                                class: 'mw-btn mw-btn-primary',
+                                id: 'open-modal-btn',
+                                text: 'Open Form Modal',
+                                onClick: openFormModal
+                            }),
+                            h({
+                                tag: 'button',
+                                type: 'button',
+                                class: 'mw-btn mw-btn-danger',
+                                id: 'open-confirm-btn',
+                                text: 'Delete Confirm (Promise)',
+                                onClick: async () => {
+                                    const ok = await mw.ui.confirm({
+                                        title: 'Delete Workspace?',
+                                        message: 'This action cannot be undone. Are you sure?',
+                                        confirmText: 'Delete',
+                                        cancelText: 'Keep',
+                                        danger: true
+                                    });
+                                    setLog('Confirm resolved: ' + ok);
+                                    mw.ui.toast({
+                                        message: ok ? 'Workspace deleted.' : 'Deletion cancelled.',
+                                        type: ok ? 'error' : 'info'
+                                    });
+                                }
+                            })
+                        ]
+                    })
+                ]
+            });
+
+            // 4. Dropdown section
+            const ddLeft = mw.ui.dropdown({
+                trigger: 'Actions ▾',
+                onSelect: ({ item }) => {
+                    setLog('Dropdown selected: ' + item.id);
+                    mw.ui.toast({ message: 'Action: ' + item.label, type: item.danger ? 'error' : 'info' });
+                },
+                items: [
+                    { id: 'duplicate', label: 'Duplicate Item' },
+                    { id: 'export', label: 'Export JSON' },
+                    { id: 'locked', label: 'Admin Only (Disabled)', disabled: true },
+                    { divider: true },
+                    { id: 'delete', label: 'Delete Permanently', danger: true }
+                ]
+            });
+
+            const ddRight = mw.ui.dropdown({
+                trigger: 'Right-Aligned ▾',
+                align: 'right',
+                onSelect: ({ item }) => setLog('Right dropdown selected: ' + item.id),
+                items: [
+                    { id: 'profile', label: 'Profile' },
+                    { id: 'keys', label: 'API Keys' },
+                    { divider: true },
+                    { id: 'signout', label: 'Sign Out' }
+                ]
+            });
+
+            const dropdownCard = h({
+                tag: 'section',
+                class: 'card',
+                children: [
+                    h({ tag: 'h2', text: '3. Dropdown Menus' }),
+                    h({ tag: 'p', class: 'desc', text: 'Single-open enforcement, outside-click & ESC close, ArrowUp/ArrowDown keyboard navigation.' }),
+                    h({ tag: 'div', class: 'row', children: [ddLeft.el, ddRight.el] })
+                ]
+            });
+
+            // 5. Tabs section
+            const tabsHost = h({ tag: 'div', id: 'tabs-host' });
+            mw.ui.tabs({
+                target: tabsHost,
+                active: 'overview',
+                onChange: ({ id, prevId }) => setLog('Tab changed: ' + prevId + ' -> ' + id),
+                items: [
+                    {
+                        id: 'overview',
+                        label: 'Overview',
+                        content: () => h({
+                            tag: 'div',
+                            children: [
+                                h({ tag: 'strong', text: 'Zero-dependency UI Primitives' }),
+                                h({ tag: 'p', style: { margin: '6px 0 0', color: 'var(--page-muted)', fontSize: '13px' }, text: 'ArrowLeft / ArrowRight / Home / End keys navigate enabled tabs, and switching tabs cleans up old panel listeners automatically.' })
+                            ]
+                        })
+                    },
+                    {
+                        id: 'theming',
+                        label: 'CSS Variables',
+                        content: () => h({
+                            tag: 'p',
+                            style: { margin: '0', fontSize: '13px', color: 'var(--page-muted)' },
+                            text: 'Toggle "Dark Theme" in the header to see all 5 widgets re-theme instantly via --mw-ui-* custom properties.'
+                        })
+                    },
+                    { id: 'disabled', label: 'Disabled Tab', disabled: true, content: 'Hidden' },
+                    {
+                        id: 'headless',
+                        label: 'Headless Mode',
+                        content: () => h({
+                            tag: 'p',
+                            style: { margin: '0', fontSize: '13px', color: 'var(--page-muted)' },
+                            text: 'Pass mw.use({ plugin: ui, options: { injectStyles: false } }) to disable auto-injected styles and bring your own CSS.'
+                        })
+                    }
+                ]
+            });
+
+            const tabsCard = h({
+                tag: 'section',
+                class: 'card',
+                children: [
+                    h({ tag: 'h2', text: '4. Accessible Tabs' }),
+                    h({ tag: 'p', class: 'desc', text: 'ARIA tablist/tabpanel roles, lazy content factories, disabled tab skipping, and keyboard navigation.' }),
+                    tabsHost
+                ]
+            });
+
+            render({
+                target: document.getElementById('app'),
+                children: [
+                    h({
+                        tag: 'header',
+                        children: [
+                            h({
+                                tag: 'div',
+                                class: 'title-group',
+                                children: [
+                                    h({ tag: 'h1', text: 'UI Primitives Showcase' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.js core' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.ui' })
+                                ]
+                            }),
+                            themeBtn
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'grid',
+                        children: [toastCard, modalCard, dropdownCard, tabsCard]
+                    }),
+                    logBox
+                ]
+            });
+        })();
+    </script>
+</body>
+</html>

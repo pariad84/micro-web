@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.0.0)
+# micro-web (`mw.js` v1.1.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
@@ -10,6 +10,7 @@
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
 | `plugins/mw.store.min.js` | 선택 플러그인 (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
+| `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
 
 ## 설계 원칙
 
@@ -91,17 +92,19 @@
 </script>
 ```
 
-### 선택 플러그인: `mw.store` & `mw.router`
+### 선택 플러그인: `mw.store`, `mw.router`, `mw.ui`
 
-브라우저에서는 `mw.min.js` 뒤에 `plugins/mw.store.min.js` 또는 `plugins/mw.router.min.js`를 추가하면 `mw`에 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
+브라우저에서는 `mw.min.js` 뒤에 `plugins/mw.store.min.js`, `plugins/mw.router.min.js`, `plugins/mw.ui.min.js`를 추가하면 `mw`에 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
 
 ```js
 import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
 import router from 'micro-web/router';
+import ui from 'micro-web/ui';
 
 use({ plugin: store, options: { prefix: 'app:' } });
 use({ plugin: router, options: { mode: 'hash' } });
+use({ plugin: ui, options: { injectStyles: true } }); // 헤드리스 사용 시 false
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: '장보기', done: false } });
@@ -117,8 +120,12 @@ const appRouter = mw.router({
   notFound: ({ path }) => h({ tag: 'p', text: `404: ${path}` })
 }).start();
 
+if (await mw.ui.confirm({ title: '삭제할까요?', message: '되돌릴 수 없습니다.', danger: true })) {
+  mw.ui.toast({ message: '삭제되었습니다.', type: 'success' });
+}
+
 // 독립 인스턴스 (마이크로 프론트엔드·테스트 격리)
-const app = createInstance().use({ plugin: store }).use({ plugin: router });
+const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui });
 ```
 
 ### 커스텀 플러그인 작성 (`mw.use`)
@@ -183,6 +190,19 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `router.href({ path, query? })` | 모드에 맞는 `<a href>` URL 생성 (`hash` 모드 `#/path`, `history` 모드 `<base>/path`) |
 | `router.on({ handler, owner? })` | `router:change` (`{ to, from }`) 구독 (`owner` 자동 해제 지원) |
 
+### 선택 플러그인 — `plugins/mw.ui.js` (6개)
+
+최소 `--mw-ui-*` CSS 변수 스타일을 `<head>`에 1회 자동 주입합니다(변수 재정의로 테마 전환 가능, `injectStyles: false`로 완전 무스타일 전환):
+
+| 메소드 | 목적 |
+| --- | --- |
+| `mw.ui.configure({ injectStyles?, toastPosition?, toastDuration? })` | 스타일 자동 주입 여부 및 기본 토스트 위치/시간 설정 |
+| `mw.ui.toast({ message, type?, duration?, position?, action?, onClose? })` | 알림 토스트 표시 (`info` \| `success` \| `warn` \| `error`, 실행 취소 버튼 지원), `{ el, close() }` 반환 |
+| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | 접근성 모달 열기 (`role="dialog"`, 중첩 ESC 닫기, 스크롤 잠금, 포커스 복원), `{ el, dialogEl, close() }` 반환 |
+| `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | `Promise<boolean>`을 반환하는 확인창 모달 |
+| `mw.ui.tabs({ target?, items, active?, onChange? })` | ARIA 탭 (`ArrowLeft`/`ArrowRight`/`Home`/`End`, 지연 렌더링, `owner` 자동 정리), `{ el, select({ id }), current(), destroy() }` 반환 |
+| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | ARIA 드롭다운 메뉴 (단일 열림, 바깥 클릭·ESC 닫기, 방향키 탐색), `{ el, open(), close(), toggle(), isOpen(), destroy() }` 반환 |
+
 ---
 
 ## 모듈 상세
@@ -217,6 +237,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 - **[examples/dashboard.html](./examples/dashboard.html)** *(코어 단독)* — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
 - **[examples/issues.html](./examples/issues.html)** *(코어 + `mw.store`)* — `localStorage` 영속 미니 이슈 트래커 (칸반 ↔ 페이지네이션 테이블 뷰 전환, 단건·배치 CRUD, `mw.store` 내장 필터·정렬·페이징, `store:*` 와일드카드 모니터)
 - **[examples/spa.html](./examples/spa.html)** *(코어 + `mw.store` + `mw.router`)* — 멀티페이지 노트 SPA (해시 라우팅, URL 쿼리 동기화 필터, 비동기 `:id` 상세·수정 뷰, `before()` 관리자 가드 리다이렉트, 404 폴백, 브라우저 뒤로/앞으로가기)
+- **[examples/ui.html](./examples/ui.html)** *(코어 + `mw.ui`)* — 5종 UI 프리미티브 쇼케이스 (`toast`, `modal`, 중첩 `confirm`, `dropdown`, `tabs`) 및 `--mw-ui-*` CSS 변수 기반 라이트/다크 테마 전환
 
 ---
 

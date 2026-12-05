@@ -174,28 +174,56 @@ class MockStorage {
     clear() { this.map.clear(); }
 }
 
+const docEventMap = new Map();
+function findById(node, id) {
+    if (node.nodeType === 1 && node.getAttribute('id') === id) return node;
+    for (const c of node.childNodes) {
+        const found = findById(c, id);
+        if (found) return found;
+    }
+    return null;
+}
+
 globalThis.Node = MockNode;
 globalThis.document = {
+    head: new MockElement('head'),
     body: new MockElement('body'),
+    activeElement: null,
     createElement: (tag) => new MockElement(tag),
     createElementNS: (ns, tag) => new MockElement(tag, ns),
     createTextNode: (text) => new MockText(text),
-    createDocumentFragment: () => new MockDocumentFragment()
+    createDocumentFragment: () => new MockDocumentFragment(),
+    getElementById: (id) => findById(globalThis.document.head, id) || findById(globalThis.document.body, id),
+    addEventListener: (type, fn) => {
+        if (!docEventMap.has(type)) docEventMap.set(type, []);
+        docEventMap.get(type).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+        const list = docEventMap.get(type);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx !== -1) list.splice(idx, 1);
+    },
+    dispatchEvent: (evt) => {
+        const list = (docEventMap.get(evt.type) || []).slice();
+        for (const fn of list) fn(evt);
+    }
 };
 globalThis.localStorage = new MockStorage();
 
 const { default: mw, element, h, svg, component, event, data, use, createInstance, version } = await import('./mw.mjs');
 const { default: storePlugin } = await import('./plugins/mw.store.mjs');
 const { default: routerPlugin } = await import('./plugins/mw.router.mjs');
+const { default: uiPlugin } = await import('./plugins/mw.ui.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.0.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.0.0');
-        assert.equal(mw.version, '1.0.0');
+describe('mw.js v1.1.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.1.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.1.0');
+        assert.equal(mw.version, '1.1.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -232,10 +260,16 @@ describe('mw.js v1.0.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         vm.runInNewContext(readFileSync(new URL('./mw.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.store.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.router.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./plugins/mw.ui.js', import.meta.url), 'utf8'), sandbox);
 
         assert.equal(typeof sandbox.mw.store, 'function');
         assert.equal(typeof sandbox.mw.store.configure, 'function');
         assert.equal(typeof sandbox.mw.router, 'function');
+        assert.equal(typeof sandbox.mw.ui.modal, 'function');
+        assert.equal(typeof sandbox.mw.ui.toast, 'function');
+        assert.equal(typeof sandbox.mw.ui.confirm, 'function');
+        assert.equal(typeof sandbox.mw.ui.tabs, 'function');
+        assert.equal(typeof sandbox.mw.ui.dropdown, 'function');
         const row = await sandbox.mw.store({ key: 'demo' }).add({ item: { title: 'browser-ok' } });
         assert.equal(row.id, 1);
         assert.equal((await sandbox.mw.store({ key: 'demo' }).get({ id: 1 })).title, 'browser-ok');
@@ -942,5 +976,160 @@ describe('mw.router (plugin) — Routes, params, query, guards, async views, cle
             globalThis.document.addEventListener = origDocAdd;
             globalThis.document.removeEventListener = origDocRem;
         }
+    });
+});
+
+describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown', () => {
+    beforeEach(() => {
+        component.clear({ target: document.head });
+        component.clear({ target: document.body });
+        document.body.style.overflow = '';
+    });
+
+    it('injects CSS-variable styles once by default and respects injectStyles: false', () => {
+        const headless = createInstance().use({ plugin: uiPlugin, options: { injectStyles: false } });
+        const t0 = headless.ui.toast({ message: 'No style', duration: 0 });
+        assert.equal(document.getElementById('mw-ui-styles'), null);
+        t0.close();
+
+        const styled = createInstance().use({ plugin: uiPlugin });
+        const t1 = styled.ui.toast({ message: 'First', duration: 0 });
+        const t2 = styled.ui.toast({ message: 'Second', duration: 0 });
+        assert.equal(document.head.childNodes.length, 1);
+        assert.equal(document.getElementById('mw-ui-styles').tagName, 'STYLE');
+        t1.close();
+        t2.close();
+        // Host container auto-removed when last toast closes
+        assert.equal(document.body.childNodes.length, 0);
+    });
+
+    it('handles toast action button, error role, and stacked modals with ESC, backdrop, and confirm()', async () => {
+        const app = createInstance().use({ plugin: uiPlugin });
+        const log = [];
+
+        // Toast with action + error role
+        const t = app.ui.toast({
+            message: 'Deleted item',
+            type: 'error',
+            duration: 0,
+            action: { label: 'Undo', onClick: () => log.push('undo') },
+            onClose: () => log.push('toast-closed')
+        });
+        assert.equal(t.el.getAttribute('role'), 'alert');
+        const undoBtn = t.el.querySelectorAll('button.mw-toast-act')[0];
+        undoBtn.dispatchEvent({ type: 'click' });
+        assert.deepEqual(log, ['undo', 'toast-closed']);
+
+        // Stacked modals + owner cleanup inside modal body
+        const innerOwner = app.element.h({ tag: 'div', text: 'Inside M1' });
+        app.event.on({ name: 'ping', handler: () => log.push('m1-ping'), owner: innerOwner });
+        const m1 = app.ui.modal({ title: 'Modal 1', body: innerOwner, width: '500px' });
+        const m2 = app.ui.modal({ title: 'Modal 2', body: 'Top modal' });
+        assert.equal(document.body.style.overflow, 'hidden');
+        assert.equal(m1.dialogEl.style.maxWidth, '500px');
+
+        // ESC closes ONLY topmost modal (m2)
+        document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+        assert.equal(m2.el.parentNode, null);
+        assert.equal(m1.el.parentNode, document.body);
+        assert.equal(document.body.style.overflow, 'hidden');
+
+        // Backdrop click closes m1, restores body overflow, and cleans owner listener
+        m1.el.dispatchEvent({ type: 'click', target: m1.el });
+        assert.equal(m1.el.parentNode, null);
+        assert.equal(document.body.style.overflow, '');
+        app.event.emit({ name: 'ping' });
+        assert.equal(log.includes('m1-ping'), false);
+
+        // confirm() resolves true on OK and false on Cancel
+        const pOk = app.ui.confirm({ title: 'Delete?', message: 'Sure?', danger: true, confirmText: 'Yes' });
+        const okBtn = document.body.querySelectorAll('button.mw-btn-danger')[0];
+        okBtn.dispatchEvent({ type: 'click' });
+        assert.equal(await pOk, true);
+
+        const pCancel = app.ui.confirm({ message: 'Proceed?' });
+        document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+        assert.equal(await pCancel, false);
+    });
+
+    it('renders accessible tabs (lazy content, keyboard nav, owner cleanup) and dropdown (single-open, outside click, ESC)', () => {
+        const app = createInstance().use({ plugin: uiPlugin });
+        const host = app.element.h({ tag: 'div' });
+        document.body.appendChild(host);
+
+        const tabEvents = [];
+        const pings = [];
+        const tabs = app.ui.tabs({
+            target: host,
+            active: 'a',
+            onChange: ({ id, prevId }) => tabEvents.push(`${prevId}->${id}`),
+            items: [
+                {
+                    id: 'a',
+                    label: 'Tab A',
+                    content: () => {
+                        const pane = app.element.h({ tag: 'p', text: 'Pane A' });
+                        app.event.on({ name: 'tab-ping', handler: () => pings.push('a'), owner: pane });
+                        return pane;
+                    }
+                },
+                { id: 'b', label: 'Disabled', disabled: true, content: 'Nope' },
+                { id: 'c', label: 'Tab C', content: () => app.element.h({ tag: 'p', text: 'Pane C' }) }
+            ]
+        });
+
+        assert.equal(tabs.current(), 'a');
+        assert.equal(tabs.el.querySelectorAll('.mw-tabpanel')[0].textContent, 'Pane A');
+        app.event.emit({ name: 'tab-ping' });
+        assert.deepEqual(pings, ['a']);
+
+        // ArrowRight skips disabled tab 'b' and activates 'c', cleaning up Pane A owner
+        const tabBtns = tabs.el.querySelectorAll('button.mw-tab');
+        tabBtns[0].dispatchEvent({ type: 'keydown', key: 'ArrowRight', preventDefault() {} });
+        assert.equal(tabs.current(), 'c');
+        assert.equal(tabs.el.querySelectorAll('.mw-tabpanel')[0].textContent, 'Pane C');
+        assert.deepEqual(tabEvents, ['a->c']);
+        app.event.emit({ name: 'tab-ping' });
+        assert.deepEqual(pings, ['a']);
+
+        // Dropdowns: single open at a time, item click, outside click, ESC
+        const picked = [];
+        const d1 = app.ui.dropdown({
+            trigger: 'Actions',
+            onSelect: ({ id }) => picked.push(id),
+            items: [
+                { id: 'edit', label: 'Edit' },
+                { divider: true },
+                { id: 'del', label: 'Delete', danger: true }
+            ]
+        });
+        const d2 = app.ui.dropdown({
+            trigger: 'More',
+            align: 'right',
+            items: [{ id: 'info', label: 'Info' }]
+        });
+        document.body.appendChild(d1.el);
+        document.body.appendChild(d2.el);
+
+        d1.open();
+        assert.equal(d1.isOpen(), true);
+        d2.open();
+        assert.equal(d1.isOpen(), false);
+        assert.equal(d2.isOpen(), true);
+
+        // Outside click closes d2
+        document.dispatchEvent({ type: 'click', target: host });
+        assert.equal(d2.isOpen(), false);
+
+        // Open d1 and click 'del'
+        d1.open();
+        const items = d1.el.querySelectorAll('button.mw-menu-item');
+        items[1].dispatchEvent({ type: 'click' });
+        assert.deepEqual(picked, ['del']);
+        assert.equal(d1.isOpen(), false);
+
+        tabs.destroy();
+        d1.destroy();
+        d2.destroy();
     });
 });
