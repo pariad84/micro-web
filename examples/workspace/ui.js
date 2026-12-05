@@ -2,7 +2,7 @@
   'use strict';
 
   const App = global.MicroDesk = global.MicroDesk || {};
-  const { h } = mw.element;
+  const { h, svg } = mw.element;
   const ui = App.ui = {};
 
   // ---------- Pure SVG Icon Library (tests mw.element SVG namespace inheritance) ----------
@@ -384,12 +384,11 @@
         const showTick = values.length <= 8 || i % Math.ceil(values.length / 7) === 0 || i === values.length - 1;
         return [
           showTick ? { tagName: 'text', attrs: { x: p.x, y: H - 8, 'text-anchor': 'middle', fill: 'var(--text-muted)', 'font-size': 10.5 }, text: p.label } : null,
-          {
-            tagName: 'circle',
+          svg('circle', {
             attrs: { cx: p.x, cy: p.y, r: 4.5, fill: 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': 2.2 },
             style: { cursor: 'pointer' },
             onMouseEnter: () => mw.element.patch(hoverLabel, { text: `${p.label}: ${unit || ''}${p.v.toLocaleString()}` })
-          }
+          })
         ];
       })
     );

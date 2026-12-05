@@ -245,7 +245,7 @@
     });
 
     App.lastOp.bind(opPillEl, (txt, el) => mw.element.patch(el, { text: txt }));
-    App.unreadCount.bind(notifDot, (n, el) => mw.element.patch(el, { className: ['icon-btn-dot', n === 0 && 'hidden'] }));
+    App.unreadCount.bind(notifDot, (n, el) => mw.element.patch(el, { classToggle: { hidden: n === 0 } }));
     notifOpen.subscribe(renderNotifPopover, shell);
     App.notifications.subscribe(renderNotifPopover, shell);
     App.counts.subscribe(renderSidebar, shell);

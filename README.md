@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~10.3%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~10.6%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-A **zero-dependency micro UI & CRUD library** (~10.3 KB min+gzip / 9.2 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
+A **zero-dependency micro UI & CRUD library** (~10.6 KB min+gzip / 9.5 KB brotli) for clean, structured Vanilla JavaScript — no build step, no virtual DOM, no framework lock-in.
 
 **[Live MicroDesk Workspace](https://pariad84.github.io/micro-web/examples/workspace/index.html)** · **[Live Data Grid Demo](https://pariad84.github.io/micro-web/examples/grid.html)** · **[Live Todo Demo](https://pariad84.github.io/micro-web/examples/todo.html)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
 
 | Bundle | Size |
 |---|---:|
-| `mw.js` (unminified + JSDoc) | 92.9 KB |
-| `mw.min.js` (minified) | 31.6 KB |
-| `mw.min.js` (**gzip**) | **10.3 KB** |
-| `mw.min.js` (**brotli**) | **9.2 KB** |
+| `mw.js` (unminified + JSDoc) | 94.9 KB |
+| `mw.min.js` (minified) | 32.3 KB |
+| `mw.min.js` (**gzip**) | **10.6 KB** |
+| `mw.min.js` (**brotli**) | **9.5 KB** |
 
 ## Why `micro-web`?
 
@@ -42,7 +42,7 @@ It gives you **five simple building blocks** in one file:
 ### Browser (`<script>` via CDN)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.4.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.5.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
@@ -163,8 +163,9 @@ mw.data.use('users', {
 
 ### 1. `mw.element`
 - `element.create(opt)` — Create an HTML/SVG element using an options object.
-- `element.h(tagName, [opt], ...children)` — Shorter helper for building nested trees.
-- `element.patch(el, opt)` — Update an existing element in place. Existing child nodes passed back in `children` keep their listeners and lifecycle; removed children are cleaned up automatically. Shorthand `on*` props update or remove (`null`/`false`/`undefined`) only their own event type, while passing `event` replaces all option-attached listeners.
+- `element.h(tagName, [opt], ...children)` — Shorter helper for building nested HTML/SVG trees.
+- `element.svg(tagName, [opt], ...children)` — Hyperscript helper that always creates elements in the SVG namespace (ideal for standalone SVG children like `svg('circle', ...)`).
+- `element.patch(el, opt)` — Update an existing element in place. Existing child nodes passed back in `children` keep their listeners and lifecycle; removed children are cleaned up automatically. Use `classToggle: { active: true, hidden: false }` to toggle individual classes without overwriting existing ones. Shorthand `on*` props update or remove (`null`/`false`/`undefined`) only their own event type, while passing `event` replaces all option-attached listeners.
 
 > **Quick tip (shorthands vs `attrs`/`props`)**: Common attributes (`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `tabindex`, `maxlength`, `pattern`, `autofocus`, `colspan`, `rowspan`, etc.), `dataset` (`{ delId: 1 }` → `data-del-id="1"`), properties (`checked`, `multiple`, `indeterminate`), conditional `className` (string, array, or `{ active: true }` map), `on*` handlers (`onClick`, `onInput`, `onSubmit`), and delegated events (`delegate: { 'click button.del': (e, target) => ... }`) can be passed directly on the options object. Use `attrs` / `props` / `event` for custom attributes or explicit overrides.
 

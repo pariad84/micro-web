@@ -3,19 +3,19 @@
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Size](https://img.shields.io/badge/min%2Bgzip-~10.3%20KB-brightgreen.svg)](#)
+[![Size](https://img.shields.io/badge/min%2Bgzip-~10.6%20KB-brightgreen.svg)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
-빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~10.3 KB min+gzip` / `9.2 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
+빌드 도구나 런타임 의존성 없이 바로 쓰는 **초경량 Vanilla JS UI & CRUD 라이브러리** (`~10.6 KB min+gzip` / `9.5 KB brotli`)입니다. React/Vue는 과하고, 순수 DOM 코드만으로는 금방 복잡해지는 프로젝트에 딱 맞습니다.
 
 **[MicroDesk 워크스페이스 데모](https://pariad84.github.io/micro-web/examples/workspace/index.html)** · **[웹그리드 데모](https://pariad84.github.io/micro-web/examples/grid.html)** · **[Todo 데모](https://pariad84.github.io/micro-web/examples/todo.html)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
 
 | 번들 | 용량 |
 |---|---:|
-| `mw.js` (원본 + JSDoc) | 92.9 KB |
-| `mw.min.js` (minify) | 31.6 KB |
-| `mw.min.js` (**gzip**) | **10.3 KB** |
-| `mw.min.js` (**brotli**) | **9.2 KB** |
+| `mw.js` (원본 + JSDoc) | 94.9 KB |
+| `mw.min.js` (minify) | 32.3 KB |
+| `mw.min.js` (**gzip**) | **10.6 KB** |
+| `mw.min.js` (**brotli**) | **9.5 KB** |
 
 ## 핵심 모듈 5가지
 
@@ -40,7 +40,7 @@
 ### 브라우저 (`<script>` CDN 바로 사용)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.4.0/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v0.5.0/mw.min.js"></script>
 <script>
   const { h } = mw.element;
 
@@ -162,7 +162,8 @@ mw.data.use('users', {
 ### 1. `mw.element`
 - `element.create(opt)` — 옵션 객체로 HTML/SVG 요소 생성
 - `element.h(tagName, [opt], ...children)` — 중첩 요소를 짧게 작성하는 단축 헬퍼
-- `element.patch(el, opt)` — 기존 요소의 속성·스타일·텍스트·자식·이벤트를 갱신(새 `children`에 재사용된 기존 노드의 리스너와 상태는 유지하고, 빠진 노드만 자동 정리). 단축 `on*` 이벤트는 해당 이벤트 타입만 부분 갱신·제거(`null`/`false`/`undefined`)하고, 명시적 `event` 객체 전달 시 옵션으로 붙은 모든 리스너를 교체합니다.
+- `element.svg(tagName, [opt], ...children)` — 항상 SVG 네임스페이스로 요소를 생성하는 단축 헬퍼 (`svg('circle', ...)`처럼 독립 SVG 자식 생성에 유용)
+- `element.patch(el, opt)` — 기존 요소의 속성·스타일·텍스트·자식·이벤트를 갱신(새 `children`에 재사용된 기존 노드의 리스너와 상태는 유지하고, 빠진 노드만 자동 정리). `classToggle: { active: true, hidden: false }`로 기존 클래스를 유지하면서 특정 클래스만 토글할 수 있으며, 단축 `on*` 이벤트는 해당 이벤트 타입만 부분 갱신·제거(`null`/`false`/`undefined`), 명시적 `event` 객체 전달 시 옵션으로 붙은 모든 리스너를 교체합니다.
 
 > **팁 (단축 옵션 vs `attrs`/`props`)**: 자주 쓰는 속성(`id`, `name`, `type`, `placeholder`, `href`, `disabled`, `required`, `tabindex`, `maxlength`, `pattern`, `autofocus`, `colspan`, `rowspan` 등), `dataset`(`{ delId: 1 }` → `data-del-id="1"`), 프로퍼티(`checked`, `multiple`, `indeterminate`), 조건부 `className`(문자열·배열·`{ active: true }` 객체), `on*` 이벤트(`onClick`, `onInput`, `onSubmit`), 이벤트 위임(`delegate: { 'click button.del': (e, target) => ... }`)을 옵션 최상위에 바로 적을 수 있습니다. 커스텀 속성이나 명시적 덮어쓰기에는 `attrs` / `props` / `event`를 사용하세요.
 

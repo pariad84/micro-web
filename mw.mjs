@@ -2,6 +2,7 @@ import mw from './mw.js';
 
 export const element = mw.element;
 export const h = mw.element.h;
+export const svg = mw.element.svg;
 export const event = mw.event;
 export const component = mw.component;
 export const state = mw.state;

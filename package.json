@@ -1,6 +1,6 @@
 {
   "name": "micro-web",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Zero-dependency micro UI & CRUD interface library (mw.element, mw.event, mw.component, mw.state, mw.data)",
   "author": "pariad84",
   "license": "MIT",

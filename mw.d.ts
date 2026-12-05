@@ -36,6 +36,7 @@ export interface ElementOptions {
     tagName?: string;
     namespace?: string;
     className?: ClassNameInput;
+    classToggle?: Record<string, unknown>;
     attrs?: Record<string, string | number | boolean | null | undefined>;
     dataset?: Record<string, string | number | boolean | null | undefined>;
     style?: Record<string, string | number | null | undefined | false>;
@@ -241,6 +242,10 @@ export interface MwElementModule {
     h<K extends keyof SVGElementTagNameMap>(tagName: K, ...children: ElementChild[]): SVGElementTagNameMap[K];
     h(tagName: string, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): HTMLElement | SVGElement;
     h(tagName: string, ...children: ElementChild[]): HTMLElement | SVGElement;
+    svg<K extends keyof SVGElementTagNameMap>(tagName: K, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): SVGElementTagNameMap[K];
+    svg<K extends keyof SVGElementTagNameMap>(tagName: K, ...children: ElementChild[]): SVGElementTagNameMap[K];
+    svg(tagName: string, opt: Omit<ElementOptions, 'tagName'>, ...children: ElementChild[]): SVGElement;
+    svg(tagName: string, ...children: ElementChild[]): SVGElement;
     patch<T extends HTMLElement | SVGElement>(el: T, opt?: ElementOptions | null): T;
 }
 
@@ -371,6 +376,7 @@ export interface MwLibrary {
 export declare const version: string;
 export declare const element: MwElementModule;
 export declare const h: MwElementModule['h'];
+export declare const svg: MwElementModule['svg'];
 export declare const event: MwEventModule;
 export declare const component: MwComponentModule;
 export declare const state: MwStateModule;

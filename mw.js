@@ -1,5 +1,5 @@
 /**
- * mw.js v0.4.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
+ * mw.js v0.5.0 (Micro Web) — Zero-dependency micro UI & CRUD interface library
  * Core modules: mw.element, mw.event, mw.component, mw.state, mw.data (Built-in localStorage + Memory Fallback)
  */
 
@@ -12,6 +12,7 @@
  * @property {string} [tagName] - HTML/SVG tag name to create (required for create)
  * @property {string} [namespace] - Namespace URI (auto-assigned for <svg> and inherited by children)
  * @property {ClassNameInput} [className] - Element class string, conditional array, or { className: truthy } map
+ * @property {Object.<string, *>} [classToggle] - Partial class toggle map ({ active: true, hidden: false }); preserves existing classes on patch
  * @property {Object.<string, string|number|boolean|null|undefined>} [attrs] - HTML/SVG attributes (boolean false/null omitted or removed on patch; aria-* booleans kept as strings; blocks javascript:/vbscript:/data:text/html in URL attrs, inline on* handlers, and srcdoc)
  * @property {Object.<string, string|number|boolean|null|undefined>} [dataset] - Data attributes map (camelCase keys convert to data-* kebab-case; false/null/undefined omitted or removed on patch)
  * @property {Object.<string, string|number|null|undefined|false>} [style] - Inline styles ('--x' and kebab-case use setProperty; false/null removed on patch; numeric camelCase values get 'px' unless unitless)
@@ -83,7 +84,7 @@
 (function(global) {
     'use strict';
 
-    const VERSION = '0.4.0';
+    const VERSION = '0.5.0';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     // Guard against duplicate browser <script> loads while avoiding global pollution in CJS/ESM
@@ -219,6 +220,27 @@
                 continue;
             }
             el.setAttribute(attrName, String(value));
+        }
+    }
+
+    function applyClassToggle(el, map) {
+        if (!isPlainObject(map)) return;
+        const current = (el.getAttribute && el.getAttribute('class')) || '';
+        const tokens = new Set(current.trim() ? current.trim().split(/\s+/) : []);
+        const keys = Object.keys(map);
+        for (let i = 0; i < keys.length; i++) {
+            const rawKey = keys[i].trim();
+            if (!rawKey) continue;
+            const active = Boolean(map[keys[i]]);
+            const parts = rawKey.split(/\s+/);
+            for (let j = 0; j < parts.length; j++) {
+                if (active) tokens.add(parts[j]);
+                else tokens.delete(parts[j]);
+            }
+        }
+        const next = Array.from(tokens).join(' ');
+        if (next || (el.hasAttribute && el.hasAttribute('class'))) {
+            el.setAttribute('class', next);
         }
     }
 
@@ -905,6 +927,7 @@
         }
 
         if (opt.className !== undefined) el.setAttribute('class', normalizeClassName(opt.className));
+        if (opt.classToggle) applyClassToggle(el, opt.classToggle);
         if (shortAttrs) applyAttrs(el, shortAttrs, isPatch);
         if (opt.dataset) applyDataset(el, opt.dataset, isPatch);
         if (opt.attrs) applyAttrs(el, opt.attrs, isPatch);
@@ -968,6 +991,31 @@
         return el;
     }
 
+    function buildHyperscript(tagName, args, namespace) {
+        const propsOrChild = args[1];
+        const extraChildren = [];
+        for (let i = 2; i < args.length; i++) {
+            extraChildren.push(args[i]);
+        }
+        let opt;
+        if (isElementOptionsArg(propsOrChild)) {
+            opt = Object.assign({}, propsOrChild, { tagName: tagName });
+            if (extraChildren.length > 0) {
+                opt.children = Array.isArray(propsOrChild.children)
+                    ? propsOrChild.children.concat(extraChildren)
+                    : extraChildren;
+            }
+        } else if (args.length >= 2) {
+            opt = { tagName: tagName, children: [propsOrChild].concat(extraChildren) };
+        } else {
+            opt = { tagName: tagName };
+        }
+        if (namespace && !opt.namespace) {
+            opt.namespace = namespace;
+        }
+        return buildElement(opt, namespace || null);
+    }
+
     mw.element = {
         /**
          * Create a DOM or SVG element.
@@ -986,25 +1034,20 @@
          * @param {...*} restChildren
          * @returns {HTMLElement|SVGElement}
          */
-        h: function(tagName, propsOrChild) {
-            const extraChildren = [];
-            for (let i = 2; i < arguments.length; i++) {
-                extraChildren.push(arguments[i]);
-            }
-            let opt;
-            if (isElementOptionsArg(propsOrChild)) {
-                opt = Object.assign({}, propsOrChild, { tagName: tagName });
-                if (extraChildren.length > 0) {
-                    opt.children = Array.isArray(propsOrChild.children)
-                        ? propsOrChild.children.concat(extraChildren)
-                        : extraChildren;
-                }
-            } else if (arguments.length >= 2) {
-                opt = { tagName: tagName, children: [propsOrChild].concat(extraChildren) };
-            } else {
-                opt = { tagName: tagName };
-            }
-            return buildElement(opt, null);
+        h: function(tagName) {
+            return buildHyperscript(tagName, arguments, null);
+        },
+
+        /**
+         * Create an SVG-namespaced element using concise hyperscript syntax.
+         * Useful for standalone SVG child nodes such as `svg('circle', { attrs: { cx: 10, cy: 10, r: 5 } })`.
+         * @param {string} tagName
+         * @param {ElementOptions|*} [propsOrChild]
+         * @param {...*} restChildren
+         * @returns {SVGElement}
+         */
+        svg: function(tagName) {
+            return buildHyperscript(tagName, arguments, SVG_NS);
         },
 
         /**
@@ -1503,6 +1546,7 @@
                 const keptSet = new Set();
                 const ordered = [];
                 const mountTargets = [];
+                let warnedMissingUpdate = false;
 
                 for (let i = 0; i < list.length; i++) {
                     const item = list[i];
@@ -1523,6 +1567,9 @@
                             } catch (error) {
                                 console.error('[mw.component] error in update:', error);
                             }
+                        } else if (!warnedMissingUpdate) {
+                            warnedMissingUpdate = true;
+                            console.warn('[mw.component] keyed render() reused "' + def.attrName + '" without an update hook — pass { create, update } or extra.update to refresh reused nodes');
                         }
                         ordered.push(existing);
                     } else {

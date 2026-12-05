@@ -2,12 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-05
 
 ### Added
 - **`mw.data.collection(key)`**: Key-scoped CRUD & `onChange(handler, owner?)` handle (`select`, `count`, `paginate`, `insert`/`insertMany`, `update`/`updateMany`, `delete`/`deleteMany`, `clear`, `use`) accepting direct IDs, query objects, and payloads.
 - **`mw.event` positional overloads**: `event.on(name, handler, ownerOrOpt?)`, `event.once(name, handler, ownerOrOpt?)`, and `event.off(name, handler?)` alongside the existing options-object form.
-- **`mw.element` `dataset` shorthand & expanded HTML attributes**: Convert camelCase `dataset` keys to `data-*` attributes (with removal on `patch` for `false`/`null`/`undefined`), plus `tabindex`, `maxlength`, `minlength`, `pattern`, `accept`, `download`, `width`, `height`, `autofocus`, and `draggable` shorthands.
+- **`mw.element` `svg()`, `classToggle`, `dataset` & expanded HTML attributes**: Added `mw.element.svg(tag, ...)` (and ESM `svg` export) for SVG-namespaced hyperscript elements, `classToggle` for partial class toggling without overwriting existing classes, camelCase `dataset` keys converted to `data-*` attributes (with removal on `patch` for `false`/`null`/`undefined`), plus `tabindex`, `maxlength`, `minlength`, `pattern`, `accept`, `download`, `width`, `height`, `autofocus`, and `draggable` shorthands.
+- **Keyed `render()` missing-`update` warning**: Logs a single warning per render pass when keyed `render()` reuses an existing node for a component without an `update` hook.
 - **`mw.state.batch(fn)` & `mw.state.computed(deps, fn, owner?)`**: Batched notifications (including nested batches) and glitch-free read-only derived state with fresh mid-batch reads and DOM `owner` auto-disposal.
 - **Direct component references**: Pass a component factory function or `{ name?, create, update }` object directly to `mw.component.create()` and `mw.component.render()` without global string registration.
 - **Multi-checkbox groups in `mw.data.bind`**: Multiple checkboxes sharing the same `name` automatically bind as an array of checked values (`string[]`) while single checkboxes stay boolean.

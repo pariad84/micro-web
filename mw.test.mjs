@@ -267,19 +267,20 @@ globalThis.document = {
 };
 globalThis.localStorage = new MockStorage();
 
-const { default: mw, element, h, event, component, state, data, createInstance, version } = await import('./mw.mjs');
+const { default: mw, element, h, svg, event, component, state, data, createInstance, version } = await import('./mw.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v0.4.0 — Module & Exports', () => {
-    it('exports version 0.4.0 and all core modules via ESM without polluting globalThis', () => {
-        assert.equal(version, '0.4.0');
-        assert.equal(mw.version, '0.4.0');
+describe('mw.js v0.5.0 — Module & Exports', () => {
+    it('exports version 0.5.0 and all core modules via ESM without polluting globalThis', () => {
+        assert.equal(version, '0.5.0');
+        assert.equal(mw.version, '0.5.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(element, mw.element);
         assert.equal(h, mw.element.h);
+        assert.equal(svg, mw.element.svg);
         assert.equal(event, mw.event);
         assert.equal(component, mw.component);
         assert.equal(state, mw.state);
@@ -2004,5 +2005,57 @@ describe('Convenience APIs — dataset, event overloads, direct components, comp
             agree: false,
             roles: []
         });
+    });
+
+    it('creates SVG-namespaced elements with mw.element.svg() and toggles individual classes with classToggle', () => {
+        const dot = svg('circle', {
+            className: 'point base',
+            classToggle: { highlighted: true, base: false },
+            attrs: { cx: 10, cy: 20, r: 5 }
+        });
+        assert.equal(dot.namespaceURI, 'http://www.w3.org/2000/svg');
+        assert.equal(dot.getAttribute('cx'), '10');
+        assert.equal(dot.getAttribute('class'), 'point highlighted');
+
+        // Patching with classToggle preserves existing classes
+        element.patch(dot, { classToggle: { highlighted: false, 'is-active focus': true } });
+        assert.equal(dot.getAttribute('class'), 'point is-active focus');
+
+        // foreignObject created via svg() still resets child descriptor namespace to HTML
+        const fo = svg('foreignObject', { tagName: 'div', text: 'html-inside-svg' });
+        assert.equal(fo.namespaceURI, 'http://www.w3.org/2000/svg');
+        assert.equal(fo.childNodes[0].namespaceURI, 'http://www.w3.org/1999/xhtml');
+    });
+
+    it('warns once per keyed render() pass when reusing nodes without an update hook', () => {
+        const origWarn = console.warn;
+        const warnings = [];
+        console.warn = (msg) => warnings.push(msg);
+
+        try {
+            const PlainItem = ({ item }) => h('li', item.label);
+            const ul = h('ul');
+            component.mount(ul, document.body);
+
+            // Initial render creates new nodes -> no warning
+            component.render(ul, [{ id: 1, label: 'A' }, { id: 2, label: 'B' }], PlainItem, { key: 'id' });
+            assert.equal(warnings.length, 0);
+
+            // Re-render reuses 2 nodes without update hook -> emits single warning
+            component.render(ul, [{ id: 1, label: 'A2' }, { id: 2, label: 'B2' }], PlainItem, { key: 'id' });
+            assert.equal(warnings.length, 1);
+            assert.match(warnings[0], /without an update hook/);
+
+            // Passing extra.update suppresses warning and updates nodes
+            warnings.length = 0;
+            component.render(ul, [{ id: 1, label: 'A3' }, { id: 2, label: 'B3' }], PlainItem, {
+                key: 'id',
+                update: (el, { item }) => element.patch(el, { text: item.label })
+            });
+            assert.equal(warnings.length, 0);
+            assert.equal(ul.childNodes[0].textContent, 'A3');
+        } finally {
+            console.warn = origWarn;
+        }
     });
 });

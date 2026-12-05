@@ -267,7 +267,7 @@
           else next.delete(id);
           selectedIds.set(next);
           const tr = input.closest('tr');
-          if (tr) mw.element.patch(tr, { className: [input.checked && 'selected'] });
+          if (tr) mw.element.patch(tr, { classToggle: { selected: input.checked } });
         },
         'dblclick td[data-edit-field]': (_e, td) => {
           editing.set({ id: Number(td.getAttribute('data-edit-id')), field: td.getAttribute('data-edit-field') });
