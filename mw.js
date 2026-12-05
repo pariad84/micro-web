@@ -329,6 +329,26 @@
     }
 
     function applyEvents(el, eventMap, isPatch) {
+        const valid = [];
+        for (const [type, spec] of Object.entries(eventMap)) {
+            const handler = typeof spec === 'function' ? spec : spec && spec.handler;
+            const options = typeof spec === 'function' ? undefined : spec && spec.options;
+            if (typeof handler === 'function') {
+                valid.push([type, handler, options]);
+            }
+        }
+
+        if (valid.length === 0) {
+            if (isPatch) {
+                const existing = metaMap.get(el);
+                if (existing && existing.eventOffs) {
+                    existing.eventOffs.forEach(function(f) { f(); });
+                    existing.eventOffs = [];
+                }
+            }
+            return;
+        }
+
         const meta = ensureMeta(el);
         if (!meta.eventOffs) {
             meta.eventOffs = [];
@@ -341,10 +361,10 @@
             meta.eventOffs.forEach(function(f) { f(); });
             meta.eventOffs = [];
         }
-        for (const [type, spec] of Object.entries(eventMap)) {
-            const handler = typeof spec === 'function' ? spec : spec && spec.handler;
-            const options = typeof spec === 'function' ? undefined : spec && spec.options;
-            if (typeof handler !== 'function') continue;
+        for (let i = 0; i < valid.length; i++) {
+            const type = valid[i][0];
+            const handler = valid[i][1];
+            const options = valid[i][2];
             el.addEventListener(type, handler, options);
             meta.eventOffs.push(function() {
                 el.removeEventListener(type, handler, options);
@@ -434,7 +454,7 @@
                 }
             } else if (k.charCodeAt(0) === 111 && k.charCodeAt(1) === 110) {
                 const match = SHORTHAND_EVENT_RE.exec(k);
-                if (match) {
+                if (match && opt[k] !== undefined && opt[k] !== null && opt[k] !== false) {
                     const evName = match[1].toLowerCase();
                     if (!opt.event || !hasOwn.call(opt.event, evName)) {
                         if (!shortEvents) shortEvents = {};

@@ -571,6 +571,24 @@ describe('mw.element — DOM creation, patching, SVG, and URL security', () => {
             link.dispatchEvent({ type: 'click' });
             assert.equal(clicked, 1, 'Explicit event.click should override shorthand onClick');
             assert.equal(explicitClicked, 1);
+
+            // Undefined/null/false shorthand events do not mark nodes as managed or wipe listeners on patch
+            const plainCell = h('td', { onDblClick: undefined, onClick: false }, 'cell');
+            assert.equal(plainCell.hasAttribute('data-mw-managed'), false);
+
+            const emptyEventEl = h('td', { event: { click: undefined } }, 'cell2');
+            assert.equal(emptyEventEl.hasAttribute('data-mw-managed'), false);
+
+            let liveClicks = 0;
+            const liveBtn = h('button', { onClick: () => liveClicks++ }, 'ok');
+            element.patch(liveBtn, { onDblClick: undefined, className: 'updated' });
+            liveBtn.dispatchEvent({ type: 'click' });
+            assert.equal(liveClicks, 1, 'Undefined shorthand on patch should not clear existing listeners');
+
+            // Explicit empty event: {} on patch still clears previously attached option listeners
+            element.patch(liveBtn, { event: {} });
+            liveBtn.dispatchEvent({ type: 'click' });
+            assert.equal(liveClicks, 1, 'Explicit event: {} on patch should clear listeners');
         } finally {
             console.warn = origWarn;
         }
