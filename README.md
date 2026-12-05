@@ -2,135 +2,197 @@
 
 An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with an **optional localStorage store extension** (**2.4 KB min+gzip**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
-[한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md)
+[한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
 | `mw.store.min.js` | Optional extension (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
-## Core 4 Modules + Optional Extension (100% Object Arguments)
+## Design Principles
 
-Every method takes a single options object — zero argument order to memorize:
-
-- **`mw.element`** — Create DOM/SVG elements (`h`, `svg`) with flat props and built-in XSS protection
-- **`mw.component`** — Update anything with one `render()` + automatic cleanup (`clear`, `destroy`)
-- **`mw.event`** — Tiny pub/sub bus (`on`, `off`, `emit`) with wildcards (`store:*`, `*`) and DOM `owner` cleanup
-- **`mw.data`** — Pure DOM ↔ data binding (`get`, `set`, `reset`) for forms and `[data-mw-bind]` elements
-- **`mw.use`** — Attach optional extensions (`mw.use({ plugin, options? })`)
-- **`mw.store`** *(optional extension: `mw.store.js`)* — Flat-record async CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) backed by `localStorage` + in-memory fallback
+- **100% Single-Object Arguments**: Every method accepts one options object (`{ tag, ... }`, `{ target, ... }`, `{ name, handler }`). Zero argument order to memorize.
+- **`h()` ↔ `render()` Symmetry**: Creating an element (`h({ tag, text, children, class, ... })`) and updating it (`render({ target, text, children, class, ... })`) share the exact same flat keys.
+- **Core + Optional Extensions**: Keep UI/DOM pure in the 4.9 KB core (`element`, `component`, `event`, `data`), and plug in `mw.store` or your own extensions via `mw.use()` only when needed.
+- **Safe by Default**: `textContent` by default, automatic XSS attribute/URL blocking, and automatic event/subscription cleanup via `clear`, `destroy`, and DOM `owner`.
 
 ---
 
-## Quick Start
+## Quick Start (Core Only)
+
+Drop a single `<script>` tag — no bundler or server required:
 
 ```html
+<div id="app"></div>
 <script src="./mw.min.js"></script>
-<!-- Optional: load only if you want localStorage CRUD store -->
-<script src="./mw.store.min.js"></script>
 <script>
   const { h } = mw.element;
   const { render } = mw.component;
-  const todos = mw.store({ key: 'todos' });
+  const { on, emit } = mw.event;
+  const { get, set, reset } = mw.data;
 
-  const createTodoRow = (item) =>
-    h({
-      tag: 'li',
-      class: ['todo', item.done && 'done'],
-      children: [
-        h({
-          tag: 'input',
-          type: 'checkbox',
-          checked: Boolean(item.done),
-          onChange: (e) => todos.set({ id: item.id, patch: { done: e.target.checked } })
-        }),
-        h({ tag: 'span', text: item.title }),
-        h({ tag: 'button', text: 'Delete', onClick: () => todos.remove({ id: item.id }) })
-      ]
-    });
+  let items = [{ id: 1, title: 'Learn micro-web', done: false }];
+  let nextId = 2;
+
+  const form = h({
+    tag: 'form',
+    onSubmit: (e) => {
+      e.preventDefault();
+      const { title } = get({ target: form });
+      if (!title.trim()) return;
+      items = [...items, { id: nextId++, title: title.trim(), done: false }];
+      reset({ target: form });
+      emit({ name: 'todo:change', payload: items });
+    },
+    children: [
+      h({ tag: 'input', name: 'title', placeholder: 'New task...' }),
+      h({ tag: 'button', type: 'submit', text: 'Add' })
+    ]
+  });
 
   const list = h({ tag: 'ul' });
-  render({ target: document.body, children: list });
 
-  async function refresh() {
-    render({
-      target: list,
-      items: await todos.get({ sort: '-id' }),
-      create: createTodoRow,
-      empty: () => h({ tag: 'li', text: 'No todos yet!' })
+  // Keyed list: create() returns { el, update } for direct closure updates (0 querySelector calls)
+  const TodoRow = (item) => {
+    const label = h({ tag: 'span' });
+    const chk = h({
+      tag: 'input',
+      type: 'checkbox',
+      onChange: (e) => {
+        items = items.map((it) => it.id === item.id ? { ...it, done: e.target.checked } : it);
+        emit({ name: 'todo:change', payload: items });
+      }
     });
-  }
+    const el = h({ tag: 'li', children: [chk, label] });
+    const update = (next) => {
+      render({ target: chk, checked: next.done });
+      render({ target: label, text: next.title, style: { textDecoration: next.done ? 'line-through' : '' } });
+    };
+    update(item);
+    return { el, update };
+  };
 
-  todos.on({ handler: refresh, owner: list });
-  todos.add({ item: { title: 'Try micro-web v1', done: false } });
+  on({
+    name: 'todo:change',
+    owner: list,
+    handler: (rows) => render({
+      target: list,
+      items: rows,
+      key: 'id',
+      create: TodoRow,
+      empty: () => h({ tag: 'li', text: 'No tasks yet.' })
+    })
+  });
+
+  render({ target: document.getElementById('app'), children: [form, list] });
+  emit({ name: 'todo:change', payload: items });
 </script>
 ```
 
-### ES Modules / TypeScript
+### Optional Extension: `mw.store`
+
+Load `mw.store.min.js` after `mw.min.js` in the browser (auto-registers `mw.store`), or register it via `mw.use()` in ESM/CJS:
 
 ```js
-import mw, { h, svg, component, event, data, use, createInstance } from 'micro-web';
+import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
 
-// Attach extension to default or isolated instance
 use({ plugin: store, options: { prefix: 'app:' } });
 
+const todos = mw.store({ key: 'todos' });
+await todos.add({ item: { title: 'Buy milk', done: false } });
+const open = await todos.get({ where: { done: false }, sort: '-id', page: 1, pageSize: 20 });
+
+// Isolated instance (for micro-frontends or tests)
 const app = createInstance().use({ plugin: store });
+```
+
+### Writing a Custom Plugin (`mw.use`)
+
+```js
+const loggerPlugin = ({ mw, options }) => {
+  mw.event.on({
+    name: '*',
+    handler: (payload, name) => console.log(options?.tag || '[mw]', name, payload)
+  });
+};
+
+mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 ```
 
 ---
 
-## API Reference
+## API Cheat Sheet
 
-### 1. `mw.element`
-- `h({ tag, ...props })` — Create HTML (or `<svg>`) elements.
-- `svg({ tag, ...props })` — Create SVG-namespaced elements (e.g. `svg({ tag: 'circle', cx: 10, cy: 10, r: 5 })`).
+### Core — `mw.js` (13 methods)
 
-Pass attributes, properties, children, and events directly in one object:
-- `tag`: tag name (required)
-- `class`: string, conditional array `['btn', active && 'on']`, or `{ active: true }` map
-- `classToggle`: `{ hidden: isHidden }` (preserves existing classes on update)
-- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }`
-- `text` / `children`: text content or single/array child nodes
-- `onClick`, `onInput`, `onSubmit`, ...: event listeners (per-type update/removal on `render`)
-- `delegate`: `{ 'click button.del': (e, target) => ... }`
-- All other keys (`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, `checked`, `value`, `ref`, etc.) work directly at top level.
+| Module | Method | Purpose |
+| --- | --- | --- |
+| `mw.element` | `h({ tag, ...props })` | Create HTML (or `<svg>`) element with flat props, events, and XSS guard |
+| | `svg({ tag, ...props })` | Create SVG-namespaced element (`circle`, `path`, `rect`, `g`, ...) |
+| `mw.component` | `render({ target, ...props })` | Update element attrs/classes/styles/text/events or replace `children` (`children: null` clears) |
+| | `render({ target, items, create, key?, empty? })` | Render list; `create(item, i)` returns `Node` or `{ el, update(item, i) }` for keyed reuse |
+| | `clear({ target })` | Remove all children and auto-clean listeners, delegates, and `owner` subscriptions |
+| | `destroy({ target })` | Clean up `target` subtree and remove `target` from its parent |
+| `mw.event` | `on({ name, handler, owner? })` | Subscribe (`'store:*'`, `'*'` wildcards; auto-unsubscribes when `owner` is destroyed; returns `off()`) |
+| | `off({ name, handler? })` | Unsubscribe one handler or all listeners for `name` |
+| | `emit({ name, payload? })` | Notify matching listeners in registration order |
+| `mw.data` | `get({ target, coerce? })` | Extract object from forms & `[data-mw-bind]` elements (`coerce: true` parses number/range) |
+| | `set({ target, values })` | Populate matching form controls & `[data-mw-bind]` elements |
+| | `reset({ target })` | Reset controls and bound text nodes to initial state |
+| Top-level | `use({ plugin, options? })` | Attach an extension plugin to the current instance |
+| | `createInstance()` | Create a fully isolated `mw` instance |
 
-### 2. `mw.component`
-- `render({ target, ...props })` — Update an element using the exact same flat keys as `h()` (`text`, `children`, `class`, `classToggle`, `style`, `on*`, `delegate`, attributes). Passing `children` replaces children in a single `DocumentFragment` batch (`children: null` clears).
-- `render({ target, items, create, key?, empty? })` — Render a list with `create(item, index) => Node` (or `{ el, update(item, index) }` for zero-querySelector keyed DOM reuse). Pass `empty` for empty state.
-- `clear({ target })` / `destroy({ target })` — Remove nodes and auto-clean all attached listeners, delegates, and `owner`-bound subscriptions.
+### Optional Extension — `mw.store.js` (8 methods)
 
-### 3. `mw.event`
-- `on({ name, handler, owner? })` — Subscribe to exact names or trailing wildcards (`'store:*'`, `'*'`). Returns `off()`.
-- `off({ name, handler? })` — Remove one listener or all listeners for `name`.
-- `emit({ name, payload? })` — Emit to matching listeners in registration order.
+| Method | Purpose |
+| --- | --- |
+| `mw.store({ key })` | Open a flat-record collection (`localStorage` + automatic in-memory fallback) |
+| `mw.store.configure({ prefix })` | Change storage key prefix (default `'mw:'`) |
+| `store.get({ id \| where, sort, offset, limit, page, pageSize }?)` | Fetch all, single by `id`, filtered/sorted slice, or `{ rows, total, page, pageSize, totalPages }` |
+| `store.add({ item } \| { items })` | Insert single record or batch (`{ id, ... }`) and emit `store:<key>` |
+| `store.set({ id, patch } \| { items })` | Partial update single record or batch (strips `__proto__`/`constructor`/`prototype`) |
+| `store.remove({ id } \| { ids })` | Delete single record or batch |
+| `store.clear()` | Delete entire collection |
+| `store.on({ handler, owner? })` | Subscribe to `store:<key>` change events (`owner` auto-cleanup) |
 
-### 4. `mw.data` (Core DOM ↔ Data Binding)
-- `get({ target, coerce? })` — Extract values from forms or `[data-mw-bind]` containers (single checkbox boolean, multi-checkbox `string[]`, radio, select, file, `coerce: true` for number/range).
-- `set({ target, values })` — Populate matching controls and `[data-mw-bind]` elements.
-- `reset({ target })` — Reset controls and bound text nodes.
+---
 
-### 5. `mw.use`
-- `use({ plugin, options? })` — Register an extension (`({ mw, options }) => void`) on the current instance.
+## Module Details
 
-### 6. `mw.store` *(Optional Extension: `mw.store.js`)*
-Every record is a **flat object**: `{ id: 1, title: 'Buy milk', done: false }`.
+### `mw.element` Props
+Pass all attributes, DOM properties, children, and listeners directly at top level (shared with `mw.component.render`):
+- `tag` *(only for `h`/`svg`)*: Tag name (required)
+- `class`: String, nested conditional array `['btn', active && 'on']`, or `{ active: true }` map
+- `classToggle`: `{ hidden: isHidden }` (toggles tokens while preserving other classes)
+- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }` (auto-adds `px` except unitless properties and CSS variables)
+- `text` / `children`: `textContent` string or single/array child nodes
+- `onClick`, `onInput`, `onSubmit`, ...: Event listeners (supports `{ handler, options }`; pass `null` on `render` to remove)
+- `delegate`: `{ 'click button.del': (e, matched) => ... }`
+- DOM properties (`checked`, `selected`, `multiple`, `indeterminate`, `value`) and `ref: (el) => ...`
+- Any other key (`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, etc.) is applied as an attribute
 
-- `const todos = mw.store({ key })`
-  - `await todos.get()` / `todos.get({ id })` / `todos.get({ where, sort, offset, limit, page, pageSize })`
-  - `await todos.add({ item })` / `todos.add({ items })` — Single or batch insert
-  - `await todos.set({ id, patch })` / `todos.set({ items })` — Single or batch partial update
-  - `await todos.remove({ id })` / `todos.remove({ ids })` — Single or batch delete
-  - `await todos.clear()` — Clear collection
-  - `todos.on({ handler, owner? })` — Subscribe to collection changes (`store:<key>`)
-- `mw.store.configure({ prefix })` — Change `localStorage` key prefix (default `'mw:'`)
+### `mw.data` Controls
+Automatically binds `[data-mw-bind], input[name], select[name], textarea[name]`:
+- Single checkbox → `boolean`; multiple checkboxes sharing a `name` → `string[]`
+- Radio buttons → checked value; `<select multiple>` → `string[]`; `<input type="file">` → `FileList`
+- `coerce: true` converts `input[type="number" | "range"]` to finite `number` (or `null` when empty)
+- Non-form elements with `data-mw-bind` bind to `textContent`
+
+---
+
+## Examples
+
+Open directly in a browser — zero build step, core `mw.min.js` only:
+
+- **[examples/quote.html](./examples/quote.html)** — Interactive Quote / Cart Calculator (`mw.element`, `mw.component`, `mw.event`, `mw.data` with numeric `coerce`, SVG icons, delegated row actions, keyed `{ el, update }` rows)
+- **[examples/dashboard.html](./examples/dashboard.html)** — 500-Row Data Grid & Live SVG Analytics Dashboard (live SVG Bar & Donut charts, 500-row keyed sorting in ~14 ms, Grid ↔ Card view switching with `owner` auto-cleanup, `indeterminate` bulk selection, full-control modal editor, `grid:*` wildcard monitor)
 
 ---
 
 ## Security Built-in
 
-- Uses `textContent` by default (never raw HTML).
+- Uses `textContent` by default (never parses raw HTML).
 - Blocks unsafe URL schemes (`javascript:`, `vbscript:`, `data:text/html`, `data:application/xhtml+xml`), inline `on*` string attributes, and `srcdoc`.
 - `mw.store` strips `__proto__`, `constructor`, and `prototype` on `add`/`set`, backs up corrupt JSON to `<prefix><key>:corrupt`, and falls back to in-memory storage when `localStorage` is unavailable.
 

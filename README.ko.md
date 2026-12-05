@@ -3,127 +3,191 @@
 빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 localStorage 스토어 확장팩** (**2.4 KB min+gzip**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
-[English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md)
+[English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
 
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.4 KB | 13.0 KB | **4.9 KB** | **4.4 KB** |
 | `mw.store.min.js` | 선택 확장팩 (`mw.store` CRUD) | 14.4 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 
-## 코어 4모듈 + 선택 확장팩 (100% 단일 오브젝트 인자)
+## 설계 원칙
 
-- **`mw.element`** — HTML/SVG 생성 (`h`, `svg`). 하나의 객체에 `tag`·속성·자식·이벤트를 바로 작성 + 기본 XSS 차단
-- **`mw.component`** — 화면 반영은 **`render()` 딱 하나** + 자동 정리 (`clear`, `destroy`)
-- **`mw.event`** — 경량 이벤트 버스 (`on`, `off`, `emit`). `store:*` 와일드카드 + DOM `owner` 자동 해제
-- **`mw.data`** — 순수 DOM ↔ 데이터 바인딩 (`get`, `set`, `reset`). 폼 및 `[data-mw-bind]` 요소 입출력
-- **`mw.use`** — 확장팩 연결 훅 (`mw.use({ plugin, options? })`)
-- **`mw.store`** *(선택 확장팩: `mw.store.js`)* — 평탄 객체(`{ id, ... }`) CRUD (`get`, `add`, `set`, `remove`, `clear`, `on`) + `localStorage`/메모리 폴백
+- **100% 단일 오브젝트 인자**: 모든 메소드가 `{ tag, ... }`, `{ target, ... }`, `{ name, handler }`처럼 하나의 옵션 객체만 받습니다. 인자 순서를 외울 필요가 없습니다.
+- **`h()` ↔ `render()` 완전 대칭**: 요소를 만들 때(`h({ tag, text, children, class, ... })`)와 수정할 때(`render({ target, text, children, class, ... })`)의 키 구조가 100% 같습니다.
+- **코어 + 선택 확장팩**: 4.9 KB 코어는 순수 UI/DOM(`element`, `component`, `event`, `data`)에 집중하고, 저장소(`mw.store`)나 커스텀 기능은 필요할 때만 `mw.use()`로 연결합니다.
+- **기본 내장 안전장치**: `textContent` 기본 사용, 위험한 URL·인라인 `on*`·`srcdoc` 자동 차단, `clear`/`destroy`/`owner`를 통한 리스너·구독 자동 정리.
 
 ---
 
-## 빠른 시작
+## 빠른 시작 (코어 단독)
+
+번들러나 서버 없이 `<script>` 한 줄로 바로 실행됩니다:
 
 ```html
+<div id="app"></div>
 <script src="./mw.min.js"></script>
-<!-- 선택: localStorage CRUD 스토어가 필요할 때만 추가 -->
-<script src="./mw.store.min.js"></script>
 <script>
   const { h } = mw.element;
   const { render } = mw.component;
-  const todos = mw.store({ key: 'todos' });
+  const { on, emit } = mw.event;
+  const { get, set, reset } = mw.data;
 
-  const createTodoRow = (item) =>
-    h({
-      tag: 'li',
-      class: ['todo', item.done && 'done'],
-      children: [
-        h({
-          tag: 'input',
-          type: 'checkbox',
-          checked: Boolean(item.done),
-          onChange: (e) => todos.set({ id: item.id, patch: { done: e.target.checked } })
-        }),
-        h({ tag: 'span', text: item.title }),
-        h({ tag: 'button', text: '삭제', onClick: () => todos.remove({ id: item.id }) })
-      ]
-    });
+  let items = [{ id: 1, title: 'micro-web 시작하기', done: false }];
+  let nextId = 2;
+
+  const form = h({
+    tag: 'form',
+    onSubmit: (e) => {
+      e.preventDefault();
+      const { title } = get({ target: form });
+      if (!title.trim()) return;
+      items = [...items, { id: nextId++, title: title.trim(), done: false }];
+      reset({ target: form });
+      emit({ name: 'todo:change', payload: items });
+    },
+    children: [
+      h({ tag: 'input', name: 'title', placeholder: '새 할 일 입력...' }),
+      h({ tag: 'button', type: 'submit', text: '추가' })
+    ]
+  });
 
   const list = h({ tag: 'ul' });
-  render({ target: document.body, children: list });
 
-  async function refresh() {
-    render({
-      target: list,
-      items: await todos.get({ sort: '-id' }),
-      create: createTodoRow,
-      empty: () => h({ tag: 'li', text: '아직 할 일이 없습니다!' })
+  // 키 기반 리스트: create()가 { el, update }를 반환해 querySelector 없이 직접 갱신
+  const TodoRow = (item) => {
+    const label = h({ tag: 'span' });
+    const chk = h({
+      tag: 'input',
+      type: 'checkbox',
+      onChange: (e) => {
+        items = items.map((it) => it.id === item.id ? { ...it, done: e.target.checked } : it);
+        emit({ name: 'todo:change', payload: items });
+      }
     });
-  }
+    const el = h({ tag: 'li', children: [chk, label] });
+    const update = (next) => {
+      render({ target: chk, checked: next.done });
+      render({ target: label, text: next.title, style: { textDecoration: next.done ? 'line-through' : '' } });
+    };
+    update(item);
+    return { el, update };
+  };
 
-  todos.on({ handler: refresh, owner: list });
-  todos.add({ item: { title: 'micro-web v1 시작하기', done: false } });
+  on({
+    name: 'todo:change',
+    owner: list,
+    handler: (rows) => render({
+      target: list,
+      items: rows,
+      key: 'id',
+      create: TodoRow,
+      empty: () => h({ tag: 'li', text: '아직 할 일이 없습니다.' })
+    })
+  });
+
+  render({ target: document.getElementById('app'), children: [form, list] });
+  emit({ name: 'todo:change', payload: items });
 </script>
 ```
 
-### ESM / TypeScript
+### 선택 확장팩: `mw.store`
+
+브라우저에서는 `mw.min.js` 뒤에 `mw.store.min.js`를 추가하면 `mw.store`가 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
 
 ```js
-import mw, { h, svg, component, event, data, use, createInstance } from 'micro-web';
+import mw, { h, component, use, createInstance } from 'micro-web';
 import store from 'micro-web/store';
 
-// 기본 인스턴스 또는 독립 인스턴스에 확장팩 연결
 use({ plugin: store, options: { prefix: 'app:' } });
 
+const todos = mw.store({ key: 'todos' });
+await todos.add({ item: { title: '장보기', done: false } });
+const open = await todos.get({ where: { done: false }, sort: '-id', page: 1, pageSize: 20 });
+
+// 독립 인스턴스 (마이크로 프론트엔드·테스트 격리)
 const app = createInstance().use({ plugin: store });
+```
+
+### 커스텀 플러그인 작성 (`mw.use`)
+
+```js
+const loggerPlugin = ({ mw, options }) => {
+  mw.event.on({
+    name: '*',
+    handler: (payload, name) => console.log(options?.tag || '[mw]', name, payload)
+  });
+};
+
+mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 ```
 
 ---
 
-## API 요약
+## 한눈에 보는 API 치트시트
 
-### 1. `mw.element`
-- `h({ tag, ...props })` — HTML(및 `<svg>`) 요소 생성
-- `svg({ tag, ...props })` — SVG 네임스페이스 요소 생성 (`svg({ tag: 'circle', cx: 10, cy: 10, r: 5 })`)
+### 코어 — `mw.js` (13개)
 
-하나의 객체 최상위에 바로 적습니다:
-- `tag`: 태그 이름 (필수)
+| 모듈 | 메소드 | 목적 |
+| --- | --- | --- |
+| `mw.element` | `h({ tag, ...props })` | HTML(및 `<svg>`) 요소 생성 (평탄 속성·이벤트·기본 XSS 차단) |
+| | `svg({ tag, ...props })` | SVG 네임스페이스 요소 생성 (`circle`, `path`, `rect`, `g` 등) |
+| `mw.component` | `render({ target, ...props })` | 요소 속성·클래스·스타일·텍스트·이벤트 수정 또는 `children` 일괄 교체 (`children: null` 시 비우기) |
+| | `render({ target, items, create, key?, empty? })` | 배열 렌더링 (`create(item, i)`가 `Node` 또는 키 재사용용 `{ el, update(item, i) }` 반환) |
+| | `clear({ target })` | 자식 DOM 제거 + 연결된 리스너·위임·`owner` 구독 자동 해제 |
+| | `destroy({ target })` | `target`과 하위 트리 리스너 정리 후 부모 DOM에서 제거 |
+| `mw.event` | `on({ name, handler, owner? })` | 이벤트 구독 (`'store:*'`, `'*'` 와일드카드, `owner` 파괴 시 자동 해제, `off()` 반환) |
+| | `off({ name, handler? })` | 특정 핸들러 또는 해당 이름의 전체 리스너 해제 |
+| | `emit({ name, payload? })` | 일치하는 리스너들을 등록 순서대로 실행 |
+| `mw.data` | `get({ target, coerce? })` | 폼 및 `[data-mw-bind]` 요소 값 추출 (`coerce: true` 시 number/range 숫자 변환) |
+| | `set({ target, values })` | 매칭되는 폼 컨트롤과 `[data-mw-bind]` 요소에 값 채우기 |
+| | `reset({ target })` | 컨트롤 및 바인딩 텍스트 초기화 |
+| 최상위 | `use({ plugin, options? })` | 현재 인스턴스에 확장 플러그인 등록 |
+| | `createInstance()` | 완전히 격리된 독립 `mw` 인스턴스 생성 |
+
+### 선택 확장팩 — `mw.store.js` (8개)
+
+| 메소드 | 목적 |
+| --- | --- |
+| `mw.store({ key })` | 평탄 레코드 컬렉션 열기 (`localStorage` + 불가 시 메모리 자동 폴백) |
+| `mw.store.configure({ prefix })` | 저장소 키 접두사 변경 (기본 `'mw:'`) |
+| `store.get({ id \| where, sort, offset, limit, page, pageSize }?)` | 전체 조회, `id` 단건 조회, 필터·정렬·슬라이스, 또는 페이지네이션 결과 반환 |
+| `store.add({ item } \| { items })` | 단건/배치 추가 (`{ id, ... }`) + `store:<key>` 이벤트 발행 |
+| `store.set({ id, patch } \| { items })` | 단건/배치 부분 수정 (`__proto__`/`constructor`/`prototype` 차단) |
+| `store.remove({ id } \| { ids })` | 단건/배치 삭제 |
+| `store.clear()` | 컬렉션 전체 삭제 |
+| `store.on({ handler, owner? })` | `store:<key>` 변경 이벤트 구독 (`owner` 자동 해제) |
+
+---
+
+## 모듈 상세
+
+### `mw.element` 옵션 (`mw.component.render`와 공유)
+모든 속성·DOM 프로퍼티·자식·이벤트를 최상위에 바로 적습니다:
+- `tag` *(`h`/`svg` 전용)*: 태그 이름 (필수)
 - `class`: 문자열, 조건부 배열 `['btn', active && 'on']`, `{ active: true }` 객체
 - `classToggle`: `{ hidden: isHidden }` (기존 클래스 유지하며 토글)
-- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }`
-- `text` / `children`: 텍스트 또는 단일/배열 자식 노드
-- `onClick`, `onInput`, `onSubmit` 등 이벤트 핸들러 (`render` 시 해당 이벤트만 개별 갱신/제거)
-- `delegate`: `{ 'click button.del': (e, target) => ... }`
-- 그 외 모든 속성(`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, `checked`, `value`, `ref` 등) 최상위 직접 작성
+- `style`: `{ width: 120, opacity: 0.8, '--accent': 'blue' }` (단위 없는 속성·CSS 변수 제외 자동 `px`)
+- `text` / `children`: `textContent` 문자열 또는 단일/배열 자식 노드
+- `onClick`, `onInput`, `onSubmit` 등 이벤트 핸들러 (`{ handler, options }` 지원, `render` 시 `null`로 개별 해제)
+- `delegate`: `{ 'click button.del': (e, matched) => ... }`
+- DOM 프로퍼티 (`checked`, `selected`, `multiple`, `indeterminate`, `value`) 및 `ref: (el) => ...`
+- 그 외 모든 키(`id`, `name`, `type`, `data-*`, `aria-*`, `disabled` 등)는 HTML/SVG 속성으로 직접 적용
 
-### 2. `mw.component`
-- `render({ target, ...props })` — `h()`와 완전히 동일한 평탄 키(`text`, `children`, `class`, `classToggle`, `style`, `on*`, `delegate`, 속성)로 요소 수정 및 자식 일괄 교체 (`children: null` 시 비우기)
-- `render({ target, items, create, key?, empty? })` — `create(item, index) => Node`로 배열 렌더링 (`key` 사용 시 `{ el, update(item, index) }`를 반환해 `querySelector` 없이 키 기반 DOM 재사용, `empty` 빈 상태 지원)
-- `clear({ target })` / `destroy({ target })` — DOM 제거 + 연결된 리스너·구독 자동 정리
+### `mw.data` 지원 컨트롤
+`[data-mw-bind], input[name], select[name], textarea[name]`을 자동 인식합니다:
+- 단일 체크박스 → `boolean` / 같은 `name`의 멀티 체크박스 → `string[]`
+- 라디오 → 선택된 `value` / `<select multiple>` → `string[]` / `<input type="file">` → `FileList`
+- `coerce: true` 시 `input[type="number" | "range"]`를 유한 숫자로 변환 (빈 값은 `null`)
+- `data-mw-bind`가 붙은 일반 요소는 `textContent`로 입출력
 
-### 3. `mw.event`
-- `on({ name, handler, owner? })` — 이벤트 구독 (`'store:*'`, `'*'` 와일드카드 + `owner` 파괴 시 자동 해제, `off()` 반환)
-- `off({ name, handler? })` — 특정 핸들러 또는 해당 이름의 전체 리스너 해제
-- `emit({ name, payload? })` — 등록 순서대로 리스너 호출
+---
 
-### 4. `mw.data` (코어 DOM ↔ 데이터 바인딩)
-- `get({ target, coerce? })` — 폼 및 `[data-mw-bind]` 요소에서 데이터 추출 (단일 체크박스 boolean, 멀티 체크박스 `string[]`, radio, select, file, `coerce: true` 숫자 변환)
-- `set({ target, values })` — 매칭되는 컨트롤과 `[data-mw-bind]` 요소에 데이터 채우기
-- `reset({ target })` — 컨트롤 및 바인딩된 텍스트 초기화
+## 예제
 
-### 5. `mw.use`
-- `use({ plugin, options? })` — 현재 인스턴스에 확장 플러그인(`({ mw, options }) => void`) 등록
+빌드 없이 브라우저에서 바로 열어볼 수 있는 코어 단독(`mw.min.js`) 예제입니다:
 
-### 6. `mw.store` *(선택 확장팩: `mw.store.js`)*
-모든 레코드는 **평탄 객체**입니다: `{ id: 1, title: '장보기', done: false }`.
-
-- `const todos = mw.store({ key })`
-  - `await todos.get()` / `todos.get({ id })` / `todos.get({ where, sort, offset, limit, page, pageSize })`
-  - `await todos.add({ item })` / `todos.add({ items })` — 단건 또는 배치 추가
-  - `await todos.set({ id, patch })` / `todos.set({ items })` — 단건 또는 배치 부분 수정
-  - `await todos.remove({ id })` / `todos.remove({ ids })` — 단건 또는 배치 삭제
-  - `await todos.clear()` — 컬렉션 비우기
-  - `todos.on({ handler, owner? })` — 컬렉션 변경 구독 (`store:<key>`)
-- `mw.store.configure({ prefix })` — `localStorage` 키 접두사 설정 (기본 `'mw:'`)
+- **[examples/quote.html](./examples/quote.html)** — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
+- **[examples/dashboard.html](./examples/dashboard.html)** — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
 
 ---
 
