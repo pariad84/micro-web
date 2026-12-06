@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web (mw.js) — Zero-Dependency Vanilla JS UI Core &amp; Plugins</title>
+    <meta name="description" content="Ultra-simple, zero-dependency Vanilla JS UI core (4.85 KB gzip) with 100% single-object arguments and optional store, router, ui, grid, and form plugins.">
+    <style>
+        :root {
+            --bg: #f6f8fc;
+            --surface: #ffffff;
+            --ink: #0f172a;
+            --muted: #64748b;
+            --line: #e2e8f0;
+            --accent: #3b5bdb;
+            --accent-soft: rgba(59, 91, 219, .12);
+            --green: #0ca678;
+            --green-soft: rgba(12, 166, 120, .12);
+            --amber: #e67700;
+            --amber-soft: rgba(230, 119, 0, .12);
+            --purple: #7048e8;
+            --purple-soft: rgba(112, 72, 232, .12);
+            --cyan: #0b7285;
+            --cyan-soft: rgba(11, 114, 133, .12);
+            --radius: 14px;
+        }
+        body.dark {
+            --bg: #0b1120;
+            --surface: #151f32;
+            --ink: #f8fafc;
+            --muted: #94a3b8;
+            --line: #263449;
+            --accent: #6366f1;
+            --accent-soft: rgba(99, 102, 241, .18);
+            --mw-ui-bg: #0f172a;
+            --mw-ui-surface: #151f32;
+            --mw-ui-ink: #f8fafc;
+            --mw-ui-muted: #94a3b8;
+            --mw-ui-border: #263449;
+            --mw-ui-accent: #6366f1;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.55;
+            transition: background .15s, color .15s;
+        }
+        .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 72px; }
+        nav.top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 36px;
+        }
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 800;
+            font-size: 18px;
+            letter-spacing: -0.02em;
+            color: var(--ink);
+            text-decoration: none;
+        }
+        .brand-mark {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            background: var(--accent);
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 800;
+        }
+        .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .btn-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 9px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            color: var(--ink);
+            text-decoration: none;
+            cursor: pointer;
+            transition: border-color .15s, background .15s;
+        }
+        .btn-link:hover { border-color: var(--accent); }
+        .btn-link.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .btn-link.primary:hover { filter: brightness(.94); }
+
+        .hero {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 36px 32px;
+            margin-bottom: 28px;
+        }
+        .hero-badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .pill {
+            font-size: 12px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            white-space: nowrap;
+        }
+        .pill.store { background: var(--green-soft); color: var(--green); }
+        .pill.router { background: var(--amber-soft); color: var(--amber); }
+        .pill.ui { background: var(--purple-soft); color: var(--purple); }
+        .pill.grid { background: var(--cyan-soft); color: var(--cyan); }
+        .pill.form { background: var(--accent-soft); color: var(--accent); }
+        .hero h1 {
+            margin: 0 0 10px;
+            font-size: clamp(26px, 4vw, 38px);
+            line-height: 1.2;
+            letter-spacing: -0.03em;
+        }
+        .hero p.lead {
+            margin: 0 0 22px;
+            font-size: 16px;
+            color: var(--muted);
+            max-width: 720px;
+        }
+        .cdn-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            margin-bottom: 20px;
+        }
+        .cdn-box code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12.5px;
+            color: var(--ink);
+            word-break: break-all;
+        }
+        .hero-metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .metric {
+            padding: 14px 16px;
+            border-radius: 12px;
+            background: var(--bg);
+            border: 1px solid var(--line);
+        }
+        .metric strong { display: block; font-size: 20px; letter-spacing: -0.02em; }
+        .metric span { font-size: 12px; color: var(--muted); }
+
+        .section-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 32px 0 14px;
+        }
+        .section-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+        .section-head span { font-size: 13px; color: var(--muted); }
+
+        .demo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 14px;
+        }
+        .demo-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 20px;
+            border-radius: var(--radius);
+            background: var(--surface);
+            border: 1px solid var(--line);
+            text-decoration: none;
+            color: inherit;
+            transition: transform .15s, border-color .15s;
+        }
+        .demo-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+        .demo-card h3 { margin: 0 0 6px; font-size: 16px; }
+        .demo-card p { margin: 0; font-size: 13px; color: var(--muted); }
+        .card-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+        .open-txt { font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+
+        .size-card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            overflow-x: auto;
+        }
+        table.sizes { width: 100%; border-collapse: collapse; font-size: 13px; }
+        table.sizes th, table.sizes td {
+            padding: 11px 16px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            white-space: nowrap;
+        }
+        table.sizes th {
+            font-size: 12px;
+            color: var(--muted);
+            background: var(--bg);
+        }
+        table.sizes tr:last-child td { border-bottom: 0; }
+        table.sizes td.num, table.sizes th.num { text-align: right; }
+        table.sizes code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+        }
+
+        footer {
+            margin-top: 44px;
+            padding-top: 20px;
+            border-top: 1px solid var(--line);
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <script src="./mw.min.js"></script>
+    <script src="./plugins/mw.ui.min.js"></script>
+    <script>
+        (function() {
+            const { h } = mw.element;
+            const { render } = mw.component;
+
+            const CDN_TAG = '<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/mw.min.js"><\/script>';
+
+            const DEMOS = [
+                {
+                    title: 'Employee Directory Grid',
+                    href: './examples/grid.html',
+                    desc: '120-row data grid with natural column sorting, search & department filtering, indeterminate multi-selection, CSV export, bulk delete confirm, and Dark/Light theming.',
+                    tags: [['core', 'mw.js'], ['grid', 'mw.grid'], ['ui', 'mw.ui']]
+                },
+                {
+                    title: 'Table Form + Directory',
+                    href: './examples/form.html',
+                    desc: 'Declarative 2-column table form with colspan packing, lazy form.set() on grid row click, live isDirty() badge, validation & server error injection.',
+                    tags: [['core', 'mw.js'], ['form', 'mw.form'], ['grid', 'mw.grid'], ['ui', 'mw.ui']]
+                },
+                {
+                    title: 'Multi-Page Notes SPA',
+                    href: './examples/spa.html',
+                    desc: 'Zero-build SPA featuring hash routing, URL query-synced filtering, async :id detail & edit views, before() route guard redirect, 404 fallback, and browser Back/Forward.',
+                    tags: [['core', 'mw.js'], ['router', 'mw.router'], ['store', 'mw.store']]
+                },
+                {
+                    title: 'UI Primitives Showcase',
+                    href: './examples/ui.html',
+                    desc: 'Interactive showcase of toast, stacked modals with Tab focus trap & ESC handling, Promise confirm(), keyboard-accessible tabs, dropdowns, and instant CSS-variable theming.',
+                    tags: [['core', 'mw.js'], ['ui', 'mw.ui']]
+                },
+                {
+                    title: '500-Row Analytics Dashboard',
+                    href: './examples/dashboard.html',
+                    desc: 'Core-only 500-row keyed data grid (~14 ms sort), live SVG Bar & Donut charts, Grid/Card view switching with owner auto-cleanup, and event monitor.',
+                    tags: [['core', 'mw.js only']]
+                },
+                {
+                    title: 'Mini Issue Tracker',
+                    href: './examples/issues.html',
+                    desc: 'Persistent localStorage Kanban & paginated table issue tracker with single/batch CRUD, built-in sorting/filtering/pagination, and store:* wildcard events.',
+                    tags: [['core', 'mw.js'], ['store', 'mw.store']]
+                },
+                {
+                    title: 'Quote / Cart Calculator',
+                    href: './examples/quote.html',
+                    desc: 'Core-only interactive calculator demonstrating flat element specs, numeric coerce form binding, SVG icons, delegated actions, and keyed { el, update } rows.',
+                    tags: [['core', 'mw.js only']]
+                }
+            ];
+
+            const BUNDLES = [
+                { file: 'mw.min.js', role: 'Core (element, component, event, data, use)', min: '13.2 KB', gzip: '4.85 KB', br: '4.36 KB' },
+                { file: 'plugins/mw.store.min.js', role: 'localStorage CRUD store + memory fallback', min: '5.9 KB', gzip: '2.36 KB', br: '2.13 KB' },
+                { file: 'plugins/mw.router.min.js', role: 'SPA router (hash / history / memory + guards)', min: '8.6 KB', gzip: '3.23 KB', br: '2.89 KB' },
+                { file: 'plugins/mw.ui.min.js', role: '5 accessible widgets + focus trap + CSS vars', min: '15.9 KB', gzip: '5.06 KB', br: '4.46 KB' },
+                { file: 'plugins/mw.grid.min.js', role: 'Data grid (WeakMap rows, sort, filter, CSV)', min: '11.2 KB', gzip: '4.28 KB', br: '3.79 KB' },
+                { file: 'plugins/mw.form.min.js', role: 'Table-layout form + validation + dirty state', min: '14.3 KB', gzip: '4.57 KB', br: '4.05 KB' }
+            ];
+
+            let dark = false;
+            const themeBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'btn-link',
+                id: 'theme-btn',
+                text: 'Dark Theme',
+                onClick: () => {
+                    dark = !dark;
+                    document.body.classList.toggle('dark', dark);
+                    render({ target: themeBtn, text: dark ? 'Light Theme' : 'Dark Theme' });
+                }
+            });
+
+            function copyCdn() {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    navigator.clipboard.writeText(CDN_TAG).then(() => {
+                        mw.ui.toast({ message: 'Copied jsDelivr <script> tag!', type: 'success', duration: 2200 });
+                    }).catch(() => {
+                        mw.ui.toast({ message: 'Copy manually from the snippet box.', type: 'info' });
+                    });
+                } else {
+                    mw.ui.toast({ message: 'Copied snippet ready to use.', type: 'info' });
+                }
+            }
+
+            render({
+                target: document.getElementById('app'),
+                children: [
+                    h({
+                        tag: 'nav',
+                        class: 'top',
+                        children: [
+                            h({
+                                tag: 'a',
+                                class: 'brand',
+                                href: 'https://github.com/pariad84/micro-web',
+                                children: [
+                                    h({ tag: 'span', class: 'brand-mark', text: 'mw' }),
+                                    'micro-web'
+                                ]
+                            }),
+                            h({
+                                tag: 'div',
+                                class: 'nav-actions',
+                                children: [
+                                    themeBtn,
+                                    h({ tag: 'a', class: 'btn-link', href: 'https://github.com/pariad84/micro-web/blob/main/README.ko.md', text: '한국어 문서' }),
+                                    h({ tag: 'a', class: 'btn-link primary', href: 'https://github.com/pariad84/micro-web', text: 'GitHub Repo' })
+                                ]
+                            })
+                        ]
+                    }),
+                    h({
+                        tag: 'section',
+                        class: 'hero',
+                        children: [
+                            h({
+                                tag: 'div',
+                                class: 'hero-badges',
+                                children: [
+                                    h({ tag: 'span', class: 'pill', text: 'v' + mw.version }),
+                                    h({ tag: 'span', class: 'pill store', text: '0 dependencies' }),
+                                    h({ tag: 'span', class: 'pill ui', text: '100% single-object API' }),
+                                    h({ tag: 'span', class: 'pill router', text: 'No build step' })
+                                ]
+                            }),
+                            h({ tag: 'h1', text: 'Ultra-simple Vanilla JS UI Core & Modular Plugins' }),
+                            h({
+                                tag: 'p',
+                                class: 'lead',
+                                text: 'Build real admin dashboards, multi-page SPAs, data grids, and validated table forms straight from plain HTML — no bundler, no virtual DOM, and zero argument order to memorize.'
+                            }),
+                            h({
+                                tag: 'div',
+                                class: 'cdn-box',
+                                children: [
+                                    h({ tag: 'code', id: 'cdn-code', text: CDN_TAG }),
+                                    h({ tag: 'button', type: 'button', class: 'btn-link primary', id: 'copy-cdn-btn', text: 'Copy CDN Tag', onClick: copyCdn })
+                                ]
+                            }),
+                            h({
+                                tag: 'div',
+                                class: 'hero-metrics',
+                                children: [
+                                    h({ tag: 'div', class: 'metric', children: [h({ tag: 'strong', text: '4.85 KB' }), h({ tag: 'span', text: 'Core min+gzip (4.36 KB brotli)' })] }),
+                                    h({ tag: 'div', class: 'metric', children: [h({ tag: 'strong', text: '5 Plugins' }), h({ tag: 'span', text: 'store, router, ui, grid, form' })] }),
+                                    h({ tag: 'div', class: 'metric', children: [h({ tag: 'strong', text: '~14 ms' }), h({ tag: 'span', text: '500-row keyed DOM sort' })] }),
+                                    h({ tag: 'div', class: 'metric', children: [h({ tag: 'strong', text: '100%' }), h({ tag: 'span', text: 'Single-object API + TS types' })] })
+                                ]
+                            })
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'section-head',
+                        children: [
+                            h({ tag: 'h2', text: 'Live Interactive Demos' }),
+                            h({ tag: 'span', text: 'All 7 examples run directly in your browser with zero build step.' })
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'demo-grid',
+                        children: DEMOS.map((d) => h({
+                            tag: 'a',
+                            class: 'demo-card',
+                            href: d.href,
+                            children: [
+                                h({
+                                    tag: 'div',
+                                    children: [
+                                        h({ tag: 'h3', text: d.title }),
+                                        h({ tag: 'p', text: d.desc })
+                                    ]
+                                }),
+                                h({
+                                    tag: 'div',
+                                    class: 'card-foot',
+                                    children: [
+                                        h({
+                                            tag: 'div',
+                                            class: 'tags',
+                                            children: d.tags.map(([cls, label]) => h({ tag: 'span', class: ['pill', cls], text: label }))
+                                        }),
+                                        h({ tag: 'span', class: 'open-txt', text: 'Open Demo \u2192' })
+                                    ]
+                                })
+                            ]
+                        }))
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'section-head',
+                        children: [
+                            h({ tag: 'h2', text: 'Modular Bundle Sizes' }),
+                            h({ tag: 'span', text: 'Load only what you need — total of core + all 5 plugins is ~24.4 KB gzip.' })
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'size-card',
+                        children: h({
+                            tag: 'table',
+                            class: 'sizes',
+                            children: [
+                                h({
+                                    tag: 'thead',
+                                    children: h({
+                                        tag: 'tr',
+                                        children: [
+                                            h({ tag: 'th', text: 'Bundle' }),
+                                            h({ tag: 'th', text: 'Role' }),
+                                            h({ tag: 'th', class: 'num', text: 'Min' }),
+                                            h({ tag: 'th', class: 'num', text: 'gzip' }),
+                                            h({ tag: 'th', class: 'num', text: 'brotli' })
+                                        ]
+                                    })
+                                }),
+                                h({
+                                    tag: 'tbody',
+                                    children: BUNDLES.map((b) => h({
+                                        tag: 'tr',
+                                        children: [
+                                            h({ tag: 'td', children: h({ tag: 'code', text: b.file }) }),
+                                            h({ tag: 'td', text: b.role }),
+                                            h({ tag: 'td', class: 'num', text: b.min }),
+                                            h({ tag: 'td', class: 'num', children: h({ tag: 'strong', text: b.gzip }) }),
+                                            h({ tag: 'td', class: 'num', text: b.br })
+                                        ]
+                                    }))
+                                })
+                            ]
+                        })
+                    }),
+                    h({
+                        tag: 'footer',
+                        children: [
+                            h({ tag: 'span', text: 'Built with micro-web itself (mw.min.js + mw.ui.min.js) · MIT License' }),
+                            h({
+                                tag: 'span',
+                                children: [
+                                    h({ tag: 'a', href: 'https://github.com/pariad84/micro-web', text: 'GitHub' }),
+                                    ' · ',
+                                    h({ tag: 'a', href: 'https://github.com/pariad84/micro-web/releases', text: 'Releases' }),
+                                    ' · ',
+                                    h({ tag: 'a', href: 'https://github.com/pariad84/micro-web/blob/main/CHANGELOG.md', text: 'Changelog' })
+                                ]
+                            })
+                        ]
+                    })
+                ]
+            });
+        })();
+    </script>
+</body>
+</html>

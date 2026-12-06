@@ -1,8 +1,13 @@
 # micro-web (`mw.js` v1.4.1)
 
+[![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Core Size](https://img.shields.io/badge/core-4.85%20KB%20gzip-brightgreen)](#)
+
 An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
-[한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
+**[Live Interactive Demos](https://pariad84.github.io/micro-web/)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
@@ -22,9 +27,23 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / *
 
 ---
 
-## Quick Start (Core Only)
+## Quick Start (CDN or Local)
 
-Drop a single `<script>` tag — no bundler or server required:
+Drop a single `<script>` tag via **jsDelivr CDN** (no install, no bundler, no server required):
+
+```html
+<!-- Core (4.85 KB gzip) -->
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/mw.min.js"></script>
+
+<!-- Optional plugins (load only what you need — auto-registers on window.mw) -->
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.store.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.router.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.grid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.form.min.js"></script>
+```
+
+Minimal core-only example:
 
 ```html
 <div id="app"></div>
@@ -290,15 +309,15 @@ Automatically binds `[data-mw-bind], input[name], select[name], textarea[name]` 
 
 ## Examples
 
-Open directly in a browser — zero build step:
+Try every example live on **[GitHub Pages](https://pariad84.github.io/micro-web/)**, or open locally in a browser with zero build step:
 
-- **[examples/quote.html](./examples/quote.html)** *(Core only)* — Interactive Quote / Cart Calculator (`mw.element`, `mw.component`, `mw.event`, `mw.data` with numeric `coerce`, SVG icons, delegated row actions, keyed `{ el, update }` rows)
-- **[examples/dashboard.html](./examples/dashboard.html)** *(Core only)* — 500-Row Data Grid & Live SVG Analytics Dashboard (live SVG Bar & Donut charts, 500-row keyed sorting in ~14 ms, Grid ↔ Card view switching with `owner` auto-cleanup, `indeterminate` bulk selection, full-control modal editor, `grid:*` wildcard monitor)
-- **[examples/issues.html](./examples/issues.html)** *(Core + `mw.store`)* — Mini Issue Tracker with `localStorage` persistence, Kanban ↔ Paginated Table view switching, single & batch CRUD (`add`/`set`/`remove`/`clear`), built-in `mw.store` filtering/sorting/pagination, and `store:*` wildcard monitor
-- **[examples/spa.html](./examples/spa.html)** *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
-- **[examples/ui.html](./examples/ui.html)** *(Core + `mw.ui`)* — UI Primitives Showcase demonstrating all 5 widgets (`toast`, `modal`, stacked `confirm`, `dropdown`, `tabs`) plus instant Dark/Light theming via `--mw-ui-*` CSS variables
-- **[examples/grid.html](./examples/grid.html)** *(Core + `mw.grid` + `mw.ui`)* — Employee Directory Data Grid with 120 rows, natural column sorting, search & department filtering, `indeterminate` multi-selection, CSV export preview, bulk delete confirm, row detail modal, pagination, and Dark/Light theming
-- **[examples/form.html](./examples/form.html)** *(Core + `mw.form` + `mw.grid` + `mw.ui`)* — Table-Layout Registration & Edit Form with `cols: 2` / `colspan: 2` packing, lazy `form.set({ values })` on grid row click, `isDirty()` badge, validation & server error injection, and Dark/Light theming
+- **[examples/quote.html](./examples/quote.html)** ([Live](https://pariad84.github.io/micro-web/examples/quote.html)) *(Core only)* — Interactive Quote / Cart Calculator (`mw.element`, `mw.component`, `mw.event`, `mw.data` with numeric `coerce`, SVG icons, delegated row actions, keyed `{ el, update }` rows)
+- **[examples/dashboard.html](./examples/dashboard.html)** ([Live](https://pariad84.github.io/micro-web/examples/dashboard.html)) *(Core only)* — 500-Row Data Grid & Live SVG Analytics Dashboard (live SVG Bar & Donut charts, 500-row keyed sorting in ~14 ms, Grid ↔ Card view switching with `owner` auto-cleanup, `indeterminate` bulk selection, full-control modal editor, `grid:*` wildcard monitor)
+- **[examples/issues.html](./examples/issues.html)** ([Live](https://pariad84.github.io/micro-web/examples/issues.html)) *(Core + `mw.store`)* — Mini Issue Tracker with `localStorage` persistence, Kanban ↔ Paginated Table view switching, single & batch CRUD (`add`/`set`/`remove`/`clear`), built-in `mw.store` filtering/sorting/pagination, and `store:*` wildcard monitor
+- **[examples/spa.html](./examples/spa.html)** ([Live](https://pariad84.github.io/micro-web/examples/spa.html)) *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
+- **[examples/ui.html](./examples/ui.html)** ([Live](https://pariad84.github.io/micro-web/examples/ui.html)) *(Core + `mw.ui`)* — UI Primitives Showcase demonstrating all 5 widgets (`toast`, `modal`, stacked `confirm`, `dropdown`, `tabs`) plus instant Dark/Light theming via `--mw-ui-*` CSS variables
+- **[examples/grid.html](./examples/grid.html)** ([Live](https://pariad84.github.io/micro-web/examples/grid.html)) *(Core + `mw.grid` + `mw.ui`)* — Employee Directory Data Grid with 120 rows, natural column sorting, search & department filtering, `indeterminate` multi-selection, CSV export preview, bulk delete confirm, row detail modal, pagination, and Dark/Light theming
+- **[examples/form.html](./examples/form.html)** ([Live](https://pariad84.github.io/micro-web/examples/form.html)) *(Core + `mw.form` + `mw.grid` + `mw.ui`)* — Table-Layout Registration & Edit Form with `cols: 2` / `colspan: 2` packing, lazy `form.set({ values })` on grid row click, `isDirty()` badge, validation & server error injection, and Dark/Light theming
 
 ---
 

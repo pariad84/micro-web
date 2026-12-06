@@ -1,9 +1,14 @@
 # micro-web (`mw.js` v1.4.1)
 
+[![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Core Size](https://img.shields.io/badge/core-4.85%20KB%20gzip-brightgreen)](#)
+
 빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
-[English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
+**[라이브 인터랙티브 데모](https://pariad84.github.io/micro-web/)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
 
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
@@ -23,9 +28,23 @@
 
 ---
 
-## 빠른 시작 (코어 단독)
+## 빠른 시작 (CDN 또는 로컬)
 
-번들러나 서버 없이 `<script>` 한 줄로 바로 실행됩니다:
+설치나 번들러 없이 **jsDelivr CDN** `<script>` 한 줄로 바로 시작할 수 있습니다:
+
+```html
+<!-- 코어 (4.85 KB gzip) -->
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/mw.min.js"></script>
+
+<!-- 선택 플러그인 (필요한 것만 추가 — window.mw에 자동 등록) -->
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.store.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.router.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.grid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.form.min.js"></script>
+```
+
+코어 단독 최소 예제:
 
 ```html
 <div id="app"></div>
@@ -291,15 +310,15 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## 예제
 
-빌드 없이 브라우저에서 바로 열어볼 수 있습니다:
+**[GitHub Pages 라이브 데모](https://pariad84.github.io/micro-web/)**에서 바로 체험하거나, 로컬 브라우저에서 빌드 없이 열 수 있습니다:
 
-- **[examples/quote.html](./examples/quote.html)** *(코어 단독)* — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
-- **[examples/dashboard.html](./examples/dashboard.html)** *(코어 단독)* — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
-- **[examples/issues.html](./examples/issues.html)** *(코어 + `mw.store`)* — `localStorage` 영속 미니 이슈 트래커 (칸반 ↔ 페이지네이션 테이블 뷰 전환, 단건·배치 CRUD, `mw.store` 내장 필터·정렬·페이징, `store:*` 와일드카드 모니터)
-- **[examples/spa.html](./examples/spa.html)** *(코어 + `mw.store` + `mw.router`)* — 멀티페이지 노트 SPA (해시 라우팅, URL 쿼리 동기화 필터, 비동기 `:id` 상세·수정 뷰, `before()` 관리자 가드 리다이렉트, 404 폴백, 브라우저 뒤로/앞으로가기)
-- **[examples/ui.html](./examples/ui.html)** *(코어 + `mw.ui`)* — 5종 UI 프리미티브 쇼케이스 (`toast`, `modal`, 중첩 `confirm`, `dropdown`, `tabs`) 및 `--mw-ui-*` CSS 변수 기반 라이트/다크 테마 전환
-- **[examples/grid.html](./examples/grid.html)** *(코어 + `mw.grid` + `mw.ui`)* — 120행 직원 디렉터리 데이터 그리드 (컬럼 클릭 정렬, 검색·부서 필터, `indeterminate` 다중 선택, CSV 미리보기, 일괄 삭제 확인, 행 상세 모달, 페이징, 다크/라이트 테마)
-- **[examples/form.html](./examples/form.html)** *(코어 + `mw.form` + `mw.grid` + `mw.ui`)* — 테이블형 등록·수정 폼 (`cols: 2` / `colspan: 2` 배치, 그리드 행 클릭 시 `form.set({ values })` 지연 주입, `isDirty()` 상태 배지, 유효성·서버 에러 주입, 다크/라이트 테마)
+- **[examples/quote.html](./examples/quote.html)** ([라이브](https://pariad84.github.io/micro-web/examples/quote.html)) *(코어 단독)* — 견적서 계산기 (`mw.element`, `mw.component`, `mw.event`, `mw.data` 숫자 `coerce`, SVG 아이콘, `delegate` 위임, 키 기반 `{ el, update }` 행)
+- **[examples/dashboard.html](./examples/dashboard.html)** ([라이브](https://pariad84.github.io/micro-web/examples/dashboard.html)) *(코어 단독)* — 500행 인력 그리드 & 실시간 SVG 대시보드 (실시간 SVG 막대/도넛 차트, 500행 키 기반 정렬 ~14 ms, 테이블 ↔ 카드 뷰 전환과 `owner` 자동 해제, `indeterminate` 일괄 선택, 전 컨트롤 편집 모달, `grid:*` 와일드카드 모니터)
+- **[examples/issues.html](./examples/issues.html)** ([라이브](https://pariad84.github.io/micro-web/examples/issues.html)) *(코어 + `mw.store`)* — `localStorage` 영속 미니 이슈 트래커 (칸반 ↔ 페이지네이션 테이블 뷰 전환, 단건·배치 CRUD, `mw.store` 내장 필터·정렬·페이징, `store:*` 와일드카드 모니터)
+- **[examples/spa.html](./examples/spa.html)** ([라이브](https://pariad84.github.io/micro-web/examples/spa.html)) *(코어 + `mw.store` + `mw.router`)* — 멀티페이지 노트 SPA (해시 라우팅, URL 쿼리 동기화 필터, 비동기 `:id` 상세·수정 뷰, `before()` 관리자 가드 리다이렉트, 404 폴백, 브라우저 뒤로/앞으로가기)
+- **[examples/ui.html](./examples/ui.html)** ([라이브](https://pariad84.github.io/micro-web/examples/ui.html)) *(코어 + `mw.ui`)* — 5종 UI 프리미티브 쇼케이스 (`toast`, `modal`, 중첩 `confirm`, `dropdown`, `tabs`) 및 `--mw-ui-*` CSS 변수 기반 라이트/다크 테마 전환
+- **[examples/grid.html](./examples/grid.html)** ([라이브](https://pariad84.github.io/micro-web/examples/grid.html)) *(코어 + `mw.grid` + `mw.ui`)* — 120행 직원 디렉터리 데이터 그리드 (컬럼 클릭 정렬, 검색·부서 필터, `indeterminate` 다중 선택, CSV 미리보기, 일괄 삭제 확인, 행 상세 모달, 페이징, 다크/라이트 테마)
+- **[examples/form.html](./examples/form.html)** ([라이브](https://pariad84.github.io/micro-web/examples/form.html)) *(코어 + `mw.form` + `mw.grid` + `mw.ui`)* — 테이블형 등록·수정 폼 (`cols: 2` / `colspan: 2` 배치, 그리드 행 클릭 시 `form.set({ values })` 지연 주입, `isDirty()` 상태 배지, 유효성·서버 에러 주입, 다크/라이트 테마)
 
 ---
 
