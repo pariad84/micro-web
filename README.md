@@ -1,11 +1,11 @@
-# micro-web (`mw.js` v1.4.1)
+# micro-web (`mw.js` v1.4.2)
 
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Core Size](https://img.shields.io/badge/core-4.85%20KB%20gzip-brightgreen)](#)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.2 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.8 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 **[Live Interactive Demos](https://pariad84.github.io/micro-web/)** · [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
@@ -14,9 +14,9 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / *
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
-| `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 33.3 KB | 15.9 KB | **5.1 KB** | **4.5 KB** |
+| `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 34.3 KB | 16.4 KB | **5.2 KB** | **4.6 KB** |
 | `plugins/mw.grid.min.js` | Optional plugin (`mw.grid` data grid + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
-| `plugins/mw.form.min.js` | Optional plugin (`mw.form` table form + validation) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
+| `plugins/mw.form.min.js` | Optional plugin (`mw.form` table form + validation) | 32.6 KB | 15.0 KB | **4.8 KB** | **4.2 KB** |
 
 ## Design Principles
 
@@ -33,14 +33,14 @@ Drop a single `<script>` tag via **jsDelivr CDN** (no install, no bundler, no se
 
 ```html
 <!-- Core (4.85 KB gzip) -->
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/mw.min.js"></script>
 
 <!-- Optional plugins (load only what you need — auto-registers on window.mw) -->
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.store.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.router.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.ui.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.grid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.form.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.store.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.router.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.grid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.form.min.js"></script>
 ```
 
 Minimal core-only example:
@@ -200,7 +200,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `mw.element` | `h({ tag, ...props })` | Create HTML (or `<svg>`) element with flat props, events, and XSS guard |
 | | `svg({ tag, ...props })` | Create SVG-namespaced element (`circle`, `path`, `rect`, `g`, ...) |
 | `mw.component` | `render({ target, ...props })` | Update element attrs/classes/styles/text/events or replace `children` (`children: null` clears) |
-| | `render({ target, items, create, key?, empty? })` | Render list; `create(item, i)` returns `Node` or `{ el, update(item, i) }` for keyed reuse |
+| | `render({ target, items, create, key?, empty? })` | Render list; when `key` is set, `create(item, i)` **must** return `{ el, update(item, i) }` (omit `key` for static plain `Node` rows) |
 | | `clear({ target })` | Remove all children and auto-clean listeners, delegates, and `owner` subscriptions |
 | | `destroy({ target })` | Clean up `target` subtree and remove `target` from its parent |
 | | `onDestroy({ target, handler })` | Register a custom cleanup hook invoked when `target` (or an ancestor) is cleared/destroyed; returns `off()` |
@@ -241,7 +241,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ### Optional Plugin — `plugins/mw.ui.js` (6 methods)
 
-Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (override variables to theme, or pass `injectStyles: false` for headless mode):
+Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (override variables to theme, or pass `injectStyles: false` for headless mode). All overlay/menu widgets (`toast`, `modal`, `dropdown`) register `mw.component.onDestroy` internally, so clearing or replacing an ancestor via `render()` / `clear()` / `mw.router` cleans up their timers and global listeners automatically without manual `handle.destroy()` calls:
 
 | Method | Purpose |
 | --- | --- |
@@ -250,7 +250,7 @@ Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (overrid
 | `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | Open accessible dialog (`role="dialog"`, `Tab`/`Shift+Tab` focus trap, stacked ESC handling, scroll lock, focus restore); returns `{ el, dialogEl, close() }` |
 | `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | Promise-based confirmation modal resolving to `boolean` |
 | `mw.ui.tabs({ target?, items, active?, onChange? })` | Accessible ARIA tabs (`ArrowLeft`/`ArrowRight`/`Home`/`End`, lazy content, `owner` cleanup); returns `{ el, select({ id }), current(), destroy() }` |
-| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | Accessible dropdown menu (single-open, outside click & ESC close, arrow navigation); returns `{ el, open(), close(), toggle(), isOpen(), destroy() }` |
+| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | Accessible dropdown menu (scrollable `max-height`, automatic upward flip near viewport bottom, single-open, outside click & ESC close, arrow navigation); returns `{ el, open(), close(), toggle(), isOpen(), destroy() }` |
 
 ### Optional Plugin — `plugins/mw.grid.js` (12 methods)
 
@@ -273,7 +273,7 @@ Declarative `<th>`/`<td>` table-layout form sharing `--mw-ui-*` CSS variables (`
 
 | Method | Purpose |
 | --- | --- |
-| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | Create a table form (`text`, `email`, `number`, `date`, `select`, `radio`, single/multi `checkbox`, `textarea`, `display`, `custom`); returns `{ el, ... }` |
+| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | Create a table form (`text`, `email`, `number`, `range`, `color`, `file`, `date`, `select`, `radio`, single/multi `checkbox`, `textarea`, `display`, `custom`); returns `{ el, ... }` |
 | `mw.form.configure({ injectStyles? })` | Configure style auto-injection |
 | `form.get()` / `form.set({ values })` | Read current coerced values, or populate fields lazily and update the dirty baseline |
 | `form.reset()` / `form.clear()` | Revert to last loaded baseline (`reset`) or empty all fields to defaults (`clear`) |

@@ -120,6 +120,9 @@ const f = mwForm<UserForm>({
     fields: [
         { name: 'name', label: 'Name', type: 'text', required: true },
         { name: 'email', label: 'Email', type: 'email', required: 'Required' },
+        { name: 'volume', label: 'Volume', type: 'range', min: 0, max: 100, step: 5 },
+        { name: 'accent', label: 'Accent', type: 'color' },
+        { name: 'doc', label: 'Doc', type: 'file', accept: '.pdf', multiple: true },
         { name: 'active', label: 'Active', type: 'checkbox', checkLabel: 'Enabled', colspan: 2 }
     ],
     onSubmit: ({ values }) => { const _e: string = values.email; void _e; },

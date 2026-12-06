@@ -1,11 +1,11 @@
-# micro-web (`mw.js` v1.4.1)
+# micro-web (`mw.js` v1.4.2)
 
 [![CI](https://github.com/pariad84/micro-web/actions/workflows/ci.yml/badge.svg)](https://github.com/pariad84/micro-web/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pariad84/micro-web)](https://github.com/pariad84/micro-web/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Core Size](https://img.shields.io/badge/core-4.85%20KB%20gzip-brightgreen)](#)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.2 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.8 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 **[라이브 인터랙티브 데모](https://pariad84.github.io/micro-web/)** · [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
@@ -15,9 +15,9 @@
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | 선택 플러그인 (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
-| `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 33.3 KB | 15.9 KB | **5.1 KB** | **4.5 KB** |
+| `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 34.3 KB | 16.4 KB | **5.2 KB** | **4.6 KB** |
 | `plugins/mw.grid.min.js` | 선택 플러그인 (`mw.grid` 데이터 그리드 + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
-| `plugins/mw.form.min.js` | 선택 플러그인 (`mw.form` 테이블 폼 + 검증) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
+| `plugins/mw.form.min.js` | 선택 플러그인 (`mw.form` 테이블 폼 + 검증) | 32.6 KB | 15.0 KB | **4.8 KB** | **4.2 KB** |
 
 ## 설계 원칙
 
@@ -34,14 +34,14 @@
 
 ```html
 <!-- 코어 (4.85 KB gzip) -->
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/mw.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/mw.min.js"></script>
 
 <!-- 선택 플러그인 (필요한 것만 추가 — window.mw에 자동 등록) -->
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.store.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.router.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.ui.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.grid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.1/plugins/mw.form.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.store.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.router.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.grid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/pariad84/micro-web@v1.4.2/plugins/mw.form.min.js"></script>
 ```
 
 코어 단독 최소 예제:
@@ -201,7 +201,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `mw.element` | `h({ tag, ...props })` | HTML(및 `<svg>`) 요소 생성 (평탄 속성·이벤트·기본 XSS 차단) |
 | | `svg({ tag, ...props })` | SVG 네임스페이스 요소 생성 (`circle`, `path`, `rect`, `g` 등) |
 | `mw.component` | `render({ target, ...props })` | 요소 속성·클래스·스타일·텍스트·이벤트 수정 또는 `children` 일괄 교체 (`children: null` 시 비우기) |
-| | `render({ target, items, create, key?, empty? })` | 배열 렌더링 (`create(item, i)`가 `Node` 또는 키 재사용용 `{ el, update(item, i) }` 반환) |
+| | `render({ target, items, create, key?, empty? })` | 배열 렌더링 (`key` 지정 시 `create(item, i)`는 반드시 `{ el, update(item, i) }` 반환 권장 — 정적 `Node`는 `key` 생략) |
 | | `clear({ target })` | 자식 DOM 제거 + 연결된 리스너·위임·`owner` 구독 자동 해제 |
 | | `destroy({ target })` | `target`과 하위 트리 리스너 정리 후 부모 DOM에서 제거 |
 | | `onDestroy({ target, handler })` | `target`(또는 조상)이 `clear`/`destroy`될 때 실행될 커스텀 정리 훅 등록 (`off()` 반환) |
@@ -242,7 +242,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ### 선택 플러그인 — `plugins/mw.ui.js` (6개)
 
-최소 `--mw-ui-*` CSS 변수 스타일을 `<head>`에 1회 자동 주입합니다(변수 재정의로 테마 전환 가능, `injectStyles: false`로 완전 무스타일 전환):
+최소 `--mw-ui-*` CSS 변수 스타일을 `<head>`에 1회 자동 주입합니다(변수 재정의로 테마 전환 가능, `injectStyles: false`로 완전 무스타일 전환). `toast`·`modal`·`dropdown`은 내부적으로 `mw.component.onDestroy`가 연결되어 있어 부모 컨테이너가 `render()`/`clear()`/`mw.router`로 교체될 때 타이머와 전역 리스너가 자동 정리됩니다(수동 `handle.destroy()` 불필요):
 
 | 메소드 | 목적 |
 | --- | --- |
@@ -251,7 +251,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | 접근성 모달 열기 (`role="dialog"`, `Tab`/`Shift+Tab` 포커스 트랩, 중첩 ESC 닫기, 스크롤 잠금, 포커스 복원), `{ el, dialogEl, close() }` 반환 |
 | `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | `Promise<boolean>`을 반환하는 확인창 모달 |
 | `mw.ui.tabs({ target?, items, active?, onChange? })` | ARIA 탭 (`ArrowLeft`/`ArrowRight`/`Home`/`End`, 지연 렌더링, `owner` 자동 정리), `{ el, select({ id }), current(), destroy() }` 반환 |
-| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | ARIA 드롭다운 메뉴 (단일 열림, 바깥 클릭·ESC 닫기, 방향키 탐색), `{ el, open(), close(), toggle(), isOpen(), destroy() }` 반환 |
+| `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | ARIA 드롭다운 메뉴 (긴 메뉴 스크롤, 화면 하단 자동 위로 열림 Flip, 단일 열림, 바깥 클릭·ESC 닫기, 방향키 탐색), `{ el, open(), close(), toggle(), isOpen(), destroy() }` 반환 |
 
 ### 선택 플러그인 — `plugins/mw.grid.js` (12개)
 
@@ -274,7 +274,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 | 메소드 | 목적 |
 | --- | --- |
-| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | 테이블 폼 생성 (`text`, `email`, `number`, `date`, `select`, `radio`, 단일/다중 `checkbox`, `textarea`, `display`, `custom`), `{ el, ... }` 반환 |
+| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | 테이블 폼 생성 (`text`, `email`, `number`, `range`, `color`, `file`, `date`, `select`, `radio`, 단일/다중 `checkbox`, `textarea`, `display`, `custom`), `{ el, ... }` 반환 |
 | `mw.form.configure({ injectStyles? })` | 스타일 자동 주입 여부 설정 |
 | `form.get()` / `form.set({ values })` | 현재 값 추출, 또는 생성 후 값 주입 및 변경 기준점 갱신 |
 | `form.reset()` / `form.clear()` | 마지막 기준점으로 되돌리기(`reset`) 또는 전체 빈 기본값 초기화(`clear`) |

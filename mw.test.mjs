@@ -227,10 +227,10 @@ const { default: formPlugin } = await import('./plugins/mw.form.mjs');
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.4.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.4.1 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.4.1');
-        assert.equal(mw.version, '1.4.1');
+describe('mw.js v1.4.2 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.4.2 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.4.2');
+        assert.equal(mw.version, '1.4.2');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -1223,6 +1223,27 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         app.component.clear({ target: wrap });
         assert.equal(d3.isOpen(), false);
 
+        // Viewport flip: menu flips to data-placement="top" when near bottom of viewport
+        const origWin = globalThis.window;
+        globalThis.window = { innerHeight: 500 };
+        try {
+            const flipBtn = app.element.h({ tag: 'button', text: 'Bottom' });
+            flipBtn.getBoundingClientRect = () => ({ top: 440, bottom: 476 });
+            const dFlip = app.ui.dropdown({ trigger: flipBtn, items: [{ id: 'a', label: 'A' }] });
+            const menuNode = dFlip.el.querySelectorAll('.mw-menu')[0];
+            menuNode.getBoundingClientRect = () => ({ height: 200 });
+            dFlip.open();
+            assert.equal(menuNode.getAttribute('data-placement'), 'top');
+            dFlip.close();
+
+            flipBtn.getBoundingClientRect = () => ({ top: 40, bottom: 76 });
+            dFlip.open();
+            assert.equal(menuNode.getAttribute('data-placement'), 'bottom');
+            dFlip.destroy();
+        } finally {
+            globalThis.window = origWin;
+        }
+
         tabs.destroy();
         d1.destroy();
         d2.destroy();
@@ -1502,5 +1523,31 @@ describe('mw.form (plugin) — Table packing, lazy set(), validation, dirty trac
         assert.equal(inputs[2].hasAttribute('disabled'), true);
 
         f.destroy();
+
+        // Standard HTML input parity: range (numeric), file (FileList + set guard), color
+        const mediaForm = app.form({
+            cols: 1,
+            fields: [
+                { name: 'volume', label: 'Volume', type: 'range', min: 0, max: 100, step: 5, defaultValue: 40 },
+                { name: 'accent', label: 'Accent', type: 'color', defaultValue: '#3b5bdb' },
+                { name: 'doc', label: 'Document', type: 'file', accept: '.pdf', required: 'Attach a file' }
+            ]
+        });
+        assert.equal(mediaForm.get().volume, 40);
+        assert.equal(typeof mediaForm.get().volume, 'number');
+        assert.equal(mediaForm.get().accent, '#3b5bdb');
+        assert.equal(mediaForm.validate().errors.doc, 'Attach a file');
+
+        // set() ignores non-empty file string safely (no InvalidStateError) and coerces range
+        mediaForm.set({ values: { volume: 120, accent: '#ff0000', doc: 'C:\\fakepath\\x.pdf' } });
+        assert.equal(mediaForm.get().volume, 120);
+        assert.equal(mediaForm.validate().errors.volume, 'Volume must be at most 100.');
+
+        const fileEl = mediaForm.el.querySelectorAll('input.mw-form-input')[2];
+        assert.equal(fileEl.value, '');
+        fileEl.files = [{ name: 'report.pdf' }];
+        assert.equal(mediaForm.get().doc.length, 1);
+        assert.equal(mediaForm.validate().errors.doc, undefined);
+        mediaForm.destroy();
     });
 });

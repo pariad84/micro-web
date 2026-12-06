@@ -1,5 +1,5 @@
 /**
- * mw.ui.js v1.4.1 — Optional zero-dependency UI primitives plugin for micro-web
+ * mw.ui.js v1.4.2 — Optional zero-dependency UI primitives plugin for micro-web
  * 5 core widgets: modal, confirm, toast, tabs, dropdown + configure()
  * Auto-injects minimal CSS-variable styles (opt-out with injectStyles: false).
  * Browser: load after mw.js / mw.min.js to auto-register mw.ui
@@ -59,8 +59,9 @@
         '.mw-tab:disabled{opacity:.45;cursor:not-allowed;}',
         '.mw-tabpanel{padding:16px 0;}',
         '.mw-dropdown{position:relative;display:inline-block;}',
-        '.mw-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:170px;z-index:calc(var(--mw-ui-z) - 10);background:var(--mw-ui-surface);border:1px solid var(--mw-ui-border);border-radius:var(--mw-ui-radius);box-shadow:var(--mw-ui-shadow);padding:5px;display:flex;flex-direction:column;gap:2px;}',
+        '.mw-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:170px;max-height:min(65vh,420px);overflow-y:auto;z-index:calc(var(--mw-ui-z) - 10);background:var(--mw-ui-surface);border:1px solid var(--mw-ui-border);border-radius:var(--mw-ui-radius);box-shadow:var(--mw-ui-shadow);padding:5px;display:flex;flex-direction:column;gap:2px;}',
         '.mw-menu[data-align="right"]{left:auto;right:0;}',
+        '.mw-menu[data-placement="top"]{top:auto;bottom:calc(100% + 6px);}',
         '.mw-menu[hidden]{display:none;}',
         '.mw-menu-item{width:100%;text-align:left;font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:6px;background:none;color:var(--mw-ui-ink);cursor:pointer;}',
         '.mw-menu-item:hover:not(:disabled),.mw-menu-item:focus:not(:disabled){background:var(--mw-ui-bg);outline:none;}',
@@ -668,6 +669,21 @@
                     }
                 };
 
+                function updateMenuPlacement() {
+                    if (typeof triggerEl.getBoundingClientRect !== 'function'
+                        || typeof menuEl.getBoundingClientRect !== 'function'
+                        || typeof window === 'undefined'
+                        || typeof window.innerHeight !== 'number') {
+                        return;
+                    }
+                    const tr = triggerEl.getBoundingClientRect();
+                    const mr = menuEl.getBoundingClientRect();
+                    const spaceBelow = window.innerHeight - tr.bottom;
+                    const spaceAbove = tr.top;
+                    const flipTop = spaceBelow < (mr.height || 0) + 12 && spaceAbove > spaceBelow;
+                    render({ target: menuEl, 'data-placement': flipTop ? 'top' : 'bottom' });
+                }
+
                 function open() {
                     if (opened) return;
                     openDropdowns.forEach(function(other) {
@@ -676,7 +692,8 @@
                     opened = true;
                     openDropdowns.add(handle);
                     render({ target: triggerEl, 'aria-expanded': 'true' });
-                    render({ target: menuEl, hidden: false });
+                    render({ target: menuEl, hidden: false, 'data-placement': 'bottom' });
+                    updateMenuPlacement();
                     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
                         document.addEventListener('click', onDocClick);
                         document.addEventListener('keydown', onDocKeyDown);

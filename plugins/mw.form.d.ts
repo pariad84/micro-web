@@ -5,6 +5,9 @@ export type FormFieldType =
     | 'password'
     | 'email'
     | 'number'
+    | 'range'
+    | 'color'
+    | 'file'
     | 'date'
     | 'tel'
     | 'url'
@@ -25,6 +28,9 @@ export interface FormField {
     required?: boolean | string;
     min?: number;
     max?: number;
+    step?: number | string;
+    accept?: string;
+    multiple?: boolean;
     minLength?: number;
     maxLength?: number;
     pattern?: RegExp | string;

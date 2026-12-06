@@ -2,6 +2,15 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.4.2] - 2026-12-06
+
+- **`plugins/mw.ui.js`**:
+  - Added scrollable `max-height: min(65vh, 420px); overflow-y: auto;` and automatic upward flip (`data-placement="top"`) to `mw.ui.dropdown` when opened near the bottom edge of the viewport.
+- **`plugins/mw.form.js`**:
+  - Aligned standard HTML `<input>` handling with core `mw.data`: numeric coercion & `min`/`max` validation for `type: 'range'`, `FileList` read + non-empty `set()` guard + `accept`/`multiple` support for `type: 'file'`, `step` attribute support, and clean default styling for `type: 'color'` and `'range'`.
+- **Docs**:
+  - Documented `mw.ui` widgets' automatic `mw.component.onDestroy` cleanup guarantee on ancestor `clear()`/`render()` and clarified keyed `render()` `{ el, update }` requirements.
+
 ## [1.4.1] - 2026-12-06
 
 - **`plugins/mw.ui.js`**:

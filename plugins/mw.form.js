@@ -1,5 +1,5 @@
 /**
- * mw.form.js v1.4.1 — Optional zero-dependency table-layout form plugin for micro-web
+ * mw.form.js v1.4.2 — Optional zero-dependency table-layout form plugin for micro-web
  * Declarative <th>/<td> table form with cols/colspan packing, validation, dirty tracking,
  * custom/display fields, and shared --mw-ui-* CSS-variable theming.
  * Browser: load after mw.js / mw.min.js to auto-register mw.form
@@ -27,6 +27,8 @@
         '.mw-form-input:focus,.mw-form-select:focus,.mw-form-textarea:focus{outline:none;border-color:var(--mw-ui-accent,#3b5bdb);}',
         '.mw-form-input:disabled,.mw-form-select:disabled,.mw-form-textarea:disabled{opacity:.6;cursor:not-allowed;background:var(--mw-ui-bg,#f8fafc);}',
         '.mw-form-input[readonly],.mw-form-textarea[readonly]{background:var(--mw-ui-bg,#f8fafc);}',
+        '.mw-form-input[type="color"]{width:48px;height:34px;padding:2px;cursor:pointer;}',
+        '.mw-form-input[type="range"]{padding:0;border:0;background:none;accent-color:var(--mw-ui-accent,#3b5bdb);}',
         '.mw-form-textarea{min-height:84px;resize:vertical;}',
         '.mw-form-group{display:flex;flex-wrap:wrap;gap:10px 16px;padding:5px 0;align-items:center;}',
         '.mw-form-choice{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none;}',
@@ -95,6 +97,9 @@
         if (val === undefined || val === null) return true;
         if (type === 'checkbox') {
             return Array.isArray(val) ? val.length === 0 : val !== true;
+        }
+        if (type === 'file') {
+            return typeof val.length !== 'number' || val.length === 0;
         }
         if (Array.isArray(val)) return val.length === 0;
         if (typeof val === 'string') return val.trim() === '';
@@ -166,6 +171,9 @@
                     required: f.required || false,
                     min: f.min,
                     max: f.max,
+                    step: f.step,
+                    accept: f.accept !== undefined ? String(f.accept) : undefined,
+                    multiple: Boolean(f.multiple),
                     minLength: f.minLength,
                     maxLength: f.maxLength,
                     pattern: f.pattern,
@@ -189,8 +197,8 @@
             function defaultForField(f) {
                 if (f.defaultValue !== undefined) return cloneValue(f.defaultValue);
                 if (f.type === 'checkbox') return f.multiCheckbox ? [] : false;
-                if (f.type === 'number') return null;
-                if (f.type === 'radio') return null;
+                if (f.type === 'number' || f.type === 'radio' || f.type === 'file') return null;
+                if (f.type === 'range') return typeof f.min === 'number' ? f.min : 0;
                 if (f.type === 'select') return f.options.length > 0 ? f.options[0].value : '';
                 return '';
             }
@@ -200,6 +208,7 @@
                 if (!ref) return null;
                 if (f.type === 'custom') return hasOwn.call(customValues, f.name) ? cloneValue(customValues[f.name]) : null;
                 if (f.type === 'display') return hasOwn.call(displayValues, f.name) ? displayValues[f.name] : '';
+                if (f.type === 'file') return ref.inputs[0].files || [];
                 if (f.type === 'checkbox') {
                     if (f.multiCheckbox) {
                         const arr = [];
@@ -216,7 +225,7 @@
                     }
                     return null;
                 }
-                if (f.type === 'number') {
+                if (f.type === 'number' || f.type === 'range') {
                     const raw = ref.inputs[0].value;
                     if (raw === '' || raw === null || raw === undefined) return null;
                     const num = Number(raw);
@@ -263,6 +272,12 @@
                     const target = (val === undefined || val === null) ? null : String(val);
                     for (let i = 0; i < ref.inputs.length; i++) {
                         ref.inputs[i].checked = (target !== null && ref.inputs[i].value === target);
+                    }
+                    return;
+                }
+                if (f.type === 'file') {
+                    if (val === undefined || val === null || val === '') {
+                        ref.inputs[0].value = '';
                     }
                     return;
                 }
@@ -322,7 +337,7 @@
                     if (f.type === 'email' && !EMAIL_RE.test(String(val))) {
                         return 'Please enter a valid email address.';
                     }
-                    if (f.type === 'number' && typeof val === 'number') {
+                    if ((f.type === 'number' || f.type === 'range') && typeof val === 'number') {
                         if (typeof f.min === 'number' && val < f.min) return f.label + ' must be at least ' + f.min + '.';
                         if (typeof f.max === 'number' && val > f.max) return f.label + ' must be at most ' + f.max + '.';
                     }
@@ -477,7 +492,7 @@
                     customHost = h({ tag: 'div', class: 'mw-form-custom' });
                     controlNode = customHost;
                 } else {
-                    const inp = h({
+                    const inpProps = {
                         tag: 'input',
                         id: inputId,
                         type: f.type,
@@ -486,10 +501,18 @@
                         placeholder: f.placeholder,
                         min: f.min !== undefined ? f.min : null,
                         max: f.max !== undefined ? f.max : null,
+                        step: f.step !== undefined ? f.step : null,
+                        accept: f.accept !== undefined ? f.accept : null,
                         disabled: f.disabled,
-                        readonly: f.readonly,
-                        onInput: function() { notifyChange(f.name); }
-                    });
+                        readonly: f.readonly
+                    };
+                    if (f.type === 'file') {
+                        if (f.multiple) inpProps.multiple = true;
+                        inpProps.onChange = function() { notifyChange(f.name); };
+                    } else {
+                        inpProps.onInput = function() { notifyChange(f.name); };
+                    }
+                    const inp = h(inpProps);
                     inputs.push(inp);
                     controlNode = inp;
                 }
