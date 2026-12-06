@@ -1,6 +1,6 @@
 {
   "name": "micro-web",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store, mw.router, mw.ui, mw.grid & mw.form plugins",
   "author": "pariad84",
   "license": "MIT",
@@ -101,9 +101,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test mw.test.mjs",
-    "prepublishOnly": "npm run build && npm test"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build && npm run typecheck && npm test"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   }
 }

@@ -71,6 +71,8 @@ function matchesSingle(el, sel) {
     if (s === '[data-mw-bind]') return el.hasAttribute('data-mw-bind');
     const attrOnly = /^\[([a-z0-9-]+)\]$/i.exec(s);
     if (attrOnly) return el.hasAttribute(attrOnly[1]);
+    const tagOnly = /^([a-z]+)$/i.exec(s);
+    if (tagOnly) return el.tagName === tagOnly[1].toUpperCase();
     const tagAttr = /^([a-z]+)\[([a-z0-9-]+)\]$/i.exec(s);
     if (tagAttr) return el.tagName === tagAttr[1].toUpperCase() && el.hasAttribute(tagAttr[2]);
     const tagClass = /^([a-z]*)\.([a-z0-9_-]+)$/i.exec(s);
@@ -133,6 +135,9 @@ class MockElement extends MockNode {
         for (const c of this.childNodes) c.parentNode = null;
         this.childNodes = [];
         if (v !== '' && v !== null && v !== undefined) this.appendChild(new MockText(String(v)));
+    }
+    focus() {
+        if (globalThis.document) globalThis.document.activeElement = this;
     }
     setAttribute(k, v) { this._attrs.set(k, String(v)); }
     getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
@@ -222,10 +227,10 @@ const { default: formPlugin } = await import('./plugins/mw.form.mjs');
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.4.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.4.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.4.0');
-        assert.equal(mw.version, '1.4.0');
+describe('mw.js v1.4.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.4.1 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.4.1');
+        assert.equal(mw.version, '1.4.1');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -1081,6 +1086,53 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         const pCancel = app.ui.confirm({ message: 'Proceed?' });
         document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
         assert.equal(await pCancel, false);
+    });
+
+    it('traps Tab and Shift+Tab focus inside the topmost modal and restores focus on close', () => {
+        const app = createInstance().use({ plugin: uiPlugin });
+        const trigger = app.element.h({ tag: 'button', text: 'Open' });
+        document.body.appendChild(trigger);
+        trigger.focus();
+
+        const firstInput = app.element.h({ tag: 'input', type: 'text' });
+        const disabledBtn = app.element.h({ tag: 'button', disabled: true, text: 'Disabled' });
+        const lastBtn = app.element.h({ tag: 'button', text: 'Done' });
+        const m = app.ui.modal({
+            title: 'Trap Test',
+            closable: false,
+            body: [firstInput, disabledBtn],
+            footer: lastBtn
+        });
+
+        // Initial focus lands on dialogEl
+        assert.equal(document.activeElement, m.dialogEl);
+
+        // Shift+Tab from dialogEl wraps to last focusable (lastBtn)
+        let prevented = 0;
+        document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, preventDefault() { prevented++; } });
+        assert.equal(document.activeElement, lastBtn);
+        assert.equal(prevented, 1);
+
+        // Tab from last focusable wraps to first focusable (firstInput), skipping disabledBtn
+        document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false, preventDefault() { prevented++; } });
+        assert.equal(document.activeElement, firstInput);
+        assert.equal(prevented, 2);
+
+        // Shift+Tab from first focusable wraps back to lastBtn
+        document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, preventDefault() { prevented++; } });
+        assert.equal(document.activeElement, lastBtn);
+        assert.equal(prevented, 3);
+
+        // Close restores focus to trigger
+        m.close();
+        assert.equal(document.activeElement, trigger);
+
+        // Modal with zero focusable children keeps Tab trapped on dialogEl
+        const mEmpty = app.ui.modal({ closable: false, body: 'Read only' });
+        document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false, preventDefault() { prevented++; } });
+        assert.equal(document.activeElement, mEmpty.dialogEl);
+        assert.equal(prevented, 4);
+        mEmpty.close();
     });
 
     it('renders accessible tabs (lazy content, keyboard nav, owner cleanup) and dropdown (single-open, outside click, ESC)', () => {

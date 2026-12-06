@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.4.0)
+# micro-web (`mw.js` v1.4.1)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
@@ -9,7 +9,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / *
 | `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
-| `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
+| `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 33.3 KB | 15.9 KB | **5.1 KB** | **4.5 KB** |
 | `plugins/mw.grid.min.js` | Optional plugin (`mw.grid` data grid + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
 | `plugins/mw.form.min.js` | Optional plugin (`mw.form` table form + validation) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
 
@@ -228,7 +228,7 @@ Auto-injects minimal `--mw-ui-*` CSS-variable styles once into `<head>` (overrid
 | --- | --- |
 | `mw.ui.configure({ injectStyles?, toastPosition?, toastDuration? })` | Configure style injection and default toast position/duration |
 | `mw.ui.toast({ message, type?, duration?, position?, action?, onClose? })` | Show notification toast (`info` \| `success` \| `warn` \| `error`, optional action button); returns `{ el, close() }` |
-| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | Open accessible dialog (`role="dialog"`, stacked ESC handling, scroll lock, focus restore); returns `{ el, dialogEl, close() }` |
+| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | Open accessible dialog (`role="dialog"`, `Tab`/`Shift+Tab` focus trap, stacked ESC handling, scroll lock, focus restore); returns `{ el, dialogEl, close() }` |
 | `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | Promise-based confirmation modal resolving to `boolean` |
 | `mw.ui.tabs({ target?, items, active?, onChange? })` | Accessible ARIA tabs (`ArrowLeft`/`ArrowRight`/`Home`/`End`, lazy content, `owner` cleanup); returns `{ el, select({ id }), current(), destroy() }` |
 | `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | Accessible dropdown menu (single-open, outside click & ESC close, arrow navigation); returns `{ el, open(), close(), toggle(), isOpen(), destroy() }` |
@@ -311,8 +311,9 @@ Open directly in a browser — zero build step:
 ## Build & Test
 
 ```bash
-npm run build   # Builds mw.min.js and plugins/*.min.js and prints bundle sizes
-npm test        # Runs unit tests via node --test (Node >= 18)
+npm run build       # Builds mw.min.js and plugins/*.min.js and prints bundle sizes
+npm run typecheck   # Type-checks mw.d.ts, plugins/*.d.ts, and tests/types.test.ts via tsc
+npm test            # Runs unit tests via node --test (Node >= 18)
 ```
 
 ## License

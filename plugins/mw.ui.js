@@ -1,5 +1,5 @@
 /**
- * mw.ui.js v1.4.0 — Optional zero-dependency UI primitives plugin for micro-web
+ * mw.ui.js v1.4.1 — Optional zero-dependency UI primitives plugin for micro-web
  * 5 core widgets: modal, confirm, toast, tabs, dropdown + configure()
  * Auto-injects minimal CSS-variable styles (opt-out with injectStyles: false).
  * Browser: load after mw.js / mw.min.js to auto-register mw.ui
@@ -77,10 +77,34 @@
         return typeof Node !== 'undefined' && val instanceof Node;
     }
 
+    const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]';
+
     function safeFocus(el) {
         if (el && typeof el.focus === 'function') {
             try { el.focus(); } catch (_) {}
         }
+    }
+
+    function getFocusable(container) {
+        if (!container || typeof container.querySelectorAll !== 'function') return [];
+        const nodes = container.querySelectorAll(FOCUSABLE_SELECTOR);
+        const out = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            if (!el) continue;
+            if (el.disabled || (el.hasAttribute && (el.hasAttribute('disabled') || el.hasAttribute('hidden')))) continue;
+            if (el.tagName === 'INPUT' && el.type === 'hidden') continue;
+            const ti = el.getAttribute ? el.getAttribute('tabindex') : null;
+            if (ti !== null && Number(ti) < 0) continue;
+            if (typeof getComputedStyle === 'function') {
+                try {
+                    const cs = getComputedStyle(el);
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+                } catch (_) {}
+            }
+            out.push(el);
+        }
+        return out;
     }
 
     function uiPlugin(ctx) {
@@ -249,10 +273,34 @@
                 const stackEntry = { close: null };
 
                 function onKeyDown(e) {
-                    if (!closeOnEsc || !e || e.key !== 'Escape') return;
-                    if (modalStack[modalStack.length - 1] !== stackEntry) return;
-                    e.preventDefault();
-                    close();
+                    if (!e || modalStack[modalStack.length - 1] !== stackEntry) return;
+                    if (e.key === 'Escape') {
+                        if (!closeOnEsc) return;
+                        e.preventDefault();
+                        close();
+                        return;
+                    }
+                    if (e.key === 'Tab') {
+                        const list = getFocusable(dialogEl);
+                        if (list.length === 0) {
+                            e.preventDefault();
+                            safeFocus(dialogEl);
+                            return;
+                        }
+                        const first = list[0];
+                        const last = list[list.length - 1];
+                        const active = typeof document !== 'undefined' ? document.activeElement : null;
+                        const inside = Boolean(active && dialogEl.contains(active));
+                        if (e.shiftKey) {
+                            if (!inside || active === first || active === dialogEl) {
+                                e.preventDefault();
+                                safeFocus(last);
+                            }
+                        } else if (!inside || active === last) {
+                            e.preventDefault();
+                            safeFocus(first);
+                        }
+                    }
                 }
 
                 function close() {

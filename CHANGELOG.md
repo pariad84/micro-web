@@ -2,6 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.4.1] - 2026-12-06
+
+- **`plugins/mw.ui.js`**:
+  - Added `Tab` / `Shift+Tab` focus trap inside the topmost open `mw.ui.modal` (wraps between first and last visible focusable controls, skips `disabled`/`hidden`/`tabindex="-1"`, and keeps focus on the dialog when no focusable children exist).
+- **Tooling & CI**:
+  - Added strict TypeScript declaration verification (`npm run typecheck`, `tsconfig.json`, `tests/types.test.ts`) across `mw.d.ts` and all 5 plugin `.d.ts` files, wired into GitHub Actions CI and `prepublishOnly`.
+
 ## [1.4.0] - 2026-12-06
 
 - **Cross-Plugin Terminology Unification**:

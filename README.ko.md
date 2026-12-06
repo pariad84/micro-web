@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.4.0)
+# micro-web (`mw.js` v1.4.1)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **5.1 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
@@ -10,7 +10,7 @@
 | `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | 선택 플러그인 (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
-| `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
+| `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 33.3 KB | 15.9 KB | **5.1 KB** | **4.5 KB** |
 | `plugins/mw.grid.min.js` | 선택 플러그인 (`mw.grid` 데이터 그리드 + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
 | `plugins/mw.form.min.js` | 선택 플러그인 (`mw.form` 테이블 폼 + 검증) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
 
@@ -229,7 +229,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | --- | --- |
 | `mw.ui.configure({ injectStyles?, toastPosition?, toastDuration? })` | 스타일 자동 주입 여부 및 기본 토스트 위치/시간 설정 |
 | `mw.ui.toast({ message, type?, duration?, position?, action?, onClose? })` | 알림 토스트 표시 (`info` \| `success` \| `warn` \| `error`, 실행 취소 버튼 지원), `{ el, close() }` 반환 |
-| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | 접근성 모달 열기 (`role="dialog"`, 중첩 ESC 닫기, 스크롤 잠금, 포커스 복원), `{ el, dialogEl, close() }` 반환 |
+| `mw.ui.modal({ title?, body?, footer?, width?, closable?, closeOnBackdrop?, closeOnEsc?, onClose? })` | 접근성 모달 열기 (`role="dialog"`, `Tab`/`Shift+Tab` 포커스 트랩, 중첩 ESC 닫기, 스크롤 잠금, 포커스 복원), `{ el, dialogEl, close() }` 반환 |
 | `mw.ui.confirm({ title?, message, confirmText?, cancelText?, danger?, ... })` | `Promise<boolean>`을 반환하는 확인창 모달 |
 | `mw.ui.tabs({ target?, items, active?, onChange? })` | ARIA 탭 (`ArrowLeft`/`ArrowRight`/`Home`/`End`, 지연 렌더링, `owner` 자동 정리), `{ el, select({ id }), current(), destroy() }` 반환 |
 | `mw.ui.dropdown({ target?, trigger, items, align?, onSelect? })` | ARIA 드롭다운 메뉴 (단일 열림, 바깥 클릭·ESC 닫기, 방향키 탐색), `{ el, open(), close(), toggle(), isOpen(), destroy() }` 반환 |
@@ -312,8 +312,9 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 ## 빌드 및 테스트
 
 ```bash
-npm run build   # mw.min.js 및 plugins/*.min.js 생성 + 번들 크기 출력
-npm test        # Node 내장 테스트 실행 (Node >= 18)
+npm run build       # mw.min.js 및 plugins/*.min.js 생성 + 번들 크기 출력
+npm run typecheck   # tsc로 mw.d.ts, plugins/*.d.ts, tests/types.test.ts 타입 검증
+npm test            # Node 내장 테스트 실행 (Node >= 18)
 ```
 
 ## 라이선스
