@@ -182,7 +182,7 @@
                 type: 'text',
                 id: 'grid-search',
                 placeholder: 'Search code, name, dept...',
-                onInput: () => grid.setSearch({ query: searchInput.value })
+                onInput: () => grid.setSearch({ search: searchInput.value })
             });
 
             const deptSelect = h({
@@ -190,7 +190,7 @@
                 id: 'dept-filter',
                 onChange: () => {
                     const v = deptSelect.value;
-                    grid.setFilter({ fn: v === 'All' ? null : (r) => r.dept === v });
+                    grid.setFilter({ filter: v === 'All' ? null : (r) => r.dept === v });
                 },
                 children: ['All', ...DEPTS].map((d) => h({ tag: 'option', value: d, text: d === 'All' ? 'All Departments' : d }))
             });
@@ -199,22 +199,21 @@
 
             const grid = mw.grid({
                 target: gridHost,
-                key: 'id',
                 rows,
                 pageSize: 15,
                 selectable: true,
                 columns: [
-                    { key: 'code', label: 'Code', sortable: true, width: '110px' },
-                    { key: 'name', label: 'Employee', sortable: true },
-                    { key: 'dept', label: 'Department', sortable: true },
+                    { name: 'code', label: 'Code', sortable: true, width: '110px' },
+                    { name: 'name', label: 'Employee', sortable: true },
+                    { name: 'dept', label: 'Department', sortable: true },
                     {
-                        key: 'status',
+                        name: 'status',
                         label: 'Status',
                         sortable: true,
                         render: ({ value }) => h({ tag: 'span', class: ['badge', String(value)], text: String(value) })
                     },
                     {
-                        key: 'salary',
+                        name: 'salary',
                         label: 'Salary',
                         sortable: true,
                         align: 'right',

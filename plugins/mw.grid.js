@@ -1,5 +1,5 @@
 /**
- * mw.grid.js v1.3.0 — Optional zero-dependency data grid plugin for micro-web
+ * mw.grid.js v1.4.0 — Optional zero-dependency data grid plugin for micro-web
  * Declarative columns, natural sorting, search/filter, keyed row reuse,
  * indeterminate multi-selection, pagination, CSV export, and CSS-variable theming.
  * Browser: load after mw.js / mw.min.js to auto-register mw.grid
@@ -99,12 +99,12 @@
             ensureStyles();
 
             const columns = spec.columns.map(function(col) {
-                if (!isPlainObject(col) || typeof col.key !== 'string' || col.key === '') {
-                    throw new Error('mw.grid: each column requires a non-empty string "key"');
+                if (!isPlainObject(col) || typeof col.name !== 'string' || col.name === '') {
+                    throw new Error('mw.grid: each column requires a non-empty string "name"');
                 }
                 return {
-                    key: col.key,
-                    label: col.label !== undefined ? String(col.label) : col.key,
+                    name: col.name,
+                    label: col.label !== undefined ? String(col.label) : col.name,
                     sortable: Boolean(col.sortable),
                     align: col.align || 'left',
                     width: typeof col.width === 'string' && col.width ? col.width : null,
@@ -113,7 +113,6 @@
                 };
             });
 
-            const keySpec = spec.key !== undefined ? spec.key : 'id';
             const selectable = Boolean(spec.selectable);
             const pageSize = typeof spec.pageSize === 'number' ? Math.max(0, Math.floor(spec.pageSize)) : 20;
             const onRowClick = typeof spec.onRowClick === 'function' ? spec.onRowClick : null;
@@ -124,37 +123,42 @@
             let rawRows = Array.isArray(spec.rows) ? spec.rows.slice() : [];
             let searchQuery = typeof spec.search === 'string' ? spec.search : '';
             let filterFn = typeof spec.filter === 'function' ? spec.filter : null;
-            let sortState = (isPlainObject(spec.sort) && typeof spec.sort.key === 'string' && spec.sort.key)
-                ? { key: spec.sort.key, dir: spec.sort.dir === 'desc' ? 'desc' : 'asc' }
+            let sortState = (isPlainObject(spec.sort) && typeof spec.sort.by === 'string' && spec.sort.by)
+                ? { by: spec.sort.by, dir: spec.sort.dir === 'desc' ? 'desc' : 'asc' }
                 : null;
             let currentPage = typeof spec.page === 'number' && spec.page >= 1 ? Math.floor(spec.page) : 1;
 
-            const selectedKeys = new Set();
+            const rowIdMap = new WeakMap();
+            let rowIdSeq = 0;
+            const selectedIds = new Set();
             let processedRows = [];
             let pageRows = [];
             let totalPages = 1;
 
-            function rowKey(row, fallbackIdx) {
-                if (typeof keySpec === 'function') return String(keySpec(row, fallbackIdx));
-                if (row && hasOwn.call(row, keySpec) && row[keySpec] !== undefined && row[keySpec] !== null) {
-                    return String(row[keySpec]);
+            function getRowId(row, fallbackIdx) {
+                if (row !== null && typeof row === 'object') {
+                    let id = rowIdMap.get(row);
+                    if (!id) {
+                        id = 'r' + (++rowIdSeq);
+                        rowIdMap.set(row, id);
+                    }
+                    return id;
                 }
-                return '__idx_' + fallbackIdx;
+                return 'p' + fallbackIdx;
             }
 
             function emitSelection() {
                 if (!onSelect) return;
                 onSelect({
-                    rows: getSelectedRows(),
-                    keys: Array.from(selectedKeys)
+                    rows: getSelectedRows()
                 });
             }
 
             function getSelectedRows() {
-                if (selectedKeys.size === 0) return [];
+                if (selectedIds.size === 0) return [];
                 const out = [];
                 for (let i = 0; i < rawRows.length; i++) {
-                    if (selectedKeys.has(rowKey(rawRows[i], i))) {
+                    if (selectedIds.has(getRowId(rawRows[i], i))) {
                         out.push(rawRows[i]);
                     }
                 }
@@ -162,15 +166,15 @@
             }
 
             function pruneSelection() {
-                if (selectedKeys.size === 0) return false;
+                if (selectedIds.size === 0) return false;
                 const valid = new Set();
                 for (let i = 0; i < rawRows.length; i++) {
-                    valid.add(rowKey(rawRows[i], i));
+                    valid.add(getRowId(rawRows[i], i));
                 }
                 let removed = false;
-                selectedKeys.forEach(function(k) {
-                    if (!valid.has(k)) {
-                        selectedKeys.delete(k);
+                selectedIds.forEach(function(id) {
+                    if (!valid.has(id)) {
+                        selectedIds.delete(id);
                         removed = true;
                     }
                 });
@@ -182,8 +186,8 @@
             let selectAllChk = null;
 
             function updateHeaderUI() {
-                headerRefs.forEach(function(ref, colKey) {
-                    const active = Boolean(sortState && sortState.key === colKey);
+                headerRefs.forEach(function(ref, colName) {
+                    const active = Boolean(sortState && sortState.by === colName);
                     const dir = active ? sortState.dir : null;
                     render({
                         target: ref.th,
@@ -199,7 +203,7 @@
                 if (selectAllChk) {
                     let selectedOnPage = 0;
                     for (let i = 0; i < pageRows.length; i++) {
-                        if (selectedKeys.has(pageRows[i].__mwKey)) selectedOnPage++;
+                        if (selectedIds.has(pageRows[i].__mwId)) selectedOnPage++;
                     }
                     const allChecked = pageRows.length > 0 && selectedOnPage === pageRows.length;
                     const someChecked = selectedOnPage > 0 && selectedOnPage < pageRows.length;
@@ -221,8 +225,8 @@
                     onChange: function() {
                         const checked = Boolean(selectAllChk.checked);
                         for (let i = 0; i < pageRows.length; i++) {
-                            if (checked) selectedKeys.add(pageRows[i].__mwKey);
-                            else selectedKeys.delete(pageRows[i].__mwKey);
+                            if (checked) selectedIds.add(pageRows[i].__mwId);
+                            else selectedIds.delete(pageRows[i].__mwId);
                         }
                         renderRowsOnly();
                         updateHeaderUI();
@@ -253,12 +257,12 @@
                 if (col.sortable) {
                     thProps['aria-sort'] = 'none';
                     thProps.onClick = function() {
-                        const nextDir = (sortState && sortState.key === col.key && sortState.dir === 'asc') ? 'desc' : 'asc';
-                        setSort({ key: col.key, dir: nextDir });
+                        const nextDir = (sortState && sortState.by === col.name && sortState.dir === 'asc') ? 'desc' : 'asc';
+                        setSort({ by: col.name, dir: nextDir });
                     };
                 }
                 const th = h(thProps);
-                if (col.sortable) headerRefs.set(col.key, { th: th, icon: icon });
+                if (col.sortable) headerRefs.set(col.name, { th: th, icon: icon });
                 thEls.push(th);
             }
 
@@ -314,7 +318,7 @@
             });
 
             function applyCellContent(td, col, row, idx) {
-                const value = row && hasOwn.call(row, col.key) ? row[col.key] : undefined;
+                const value = row && hasOwn.call(row, col.name) ? row[col.name] : undefined;
                 if (col.render) {
                     const out = col.render({ value: value, row: row, index: idx });
                     if (out === null || out === undefined || out === false) {
@@ -344,9 +348,9 @@
                             if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
                         },
                         onChange: function() {
-                            if (rowChk.checked) selectedKeys.add(currentEntry.__mwKey);
-                            else selectedKeys.delete(currentEntry.__mwKey);
-                            render({ target: tr, classToggle: { 'is-selected': selectedKeys.has(currentEntry.__mwKey) } });
+                            if (rowChk.checked) selectedIds.add(currentEntry.__mwId);
+                            else selectedIds.delete(currentEntry.__mwId);
+                            render({ target: tr, classToggle: { 'is-selected': selectedIds.has(currentEntry.__mwId) } });
                             updateHeaderUI();
                             updateFooterUI();
                             emitSelection();
@@ -381,7 +385,7 @@
 
                 function update(nextEntry) {
                     currentEntry = nextEntry;
-                    const isSel = selectable && selectedKeys.has(nextEntry.__mwKey);
+                    const isSel = selectable && selectedIds.has(nextEntry.__mwId);
                     render({ target: tr, classToggle: { 'is-selected': isSel } });
                     if (rowChk) {
                         render({ target: rowChk, checked: isSel });
@@ -417,7 +421,7 @@
                 render({
                     target: tbody,
                     items: pageRows,
-                    key: '__mwKey',
+                    key: '__mwId',
                     create: createRowEl,
                     empty: renderEmptyRow
                 });
@@ -433,8 +437,8 @@
                 if (filteredTotal !== rawRows.length) {
                     infoText += ' (filtered from ' + rawRows.length + ')';
                 }
-                if (selectable && selectedKeys.size > 0) {
-                    infoText += ' \u00b7 ' + selectedKeys.size + ' selected';
+                if (selectable && selectedIds.size > 0) {
+                    infoText += ' \u00b7 ' + selectedIds.size + ' selected';
                 }
                 render({ target: infoEl, text: infoText });
 
@@ -459,8 +463,8 @@
                     if (q) {
                         let matched = false;
                         for (let j = 0; j < searchableCols.length; j++) {
-                            const k = searchableCols[j].key;
-                            const v = row && hasOwn.call(row, k) ? row[k] : undefined;
+                            const colName = searchableCols[j].name;
+                            const v = row && hasOwn.call(row, colName) ? row[colName] : undefined;
                             if (v !== undefined && v !== null && String(v).toLowerCase().indexOf(q) !== -1) {
                                 matched = true;
                                 break;
@@ -468,15 +472,15 @@
                         }
                         if (!matched) continue;
                     }
-                    wrapped.push({ row: row, __mwKey: rowKey(row, i), index: 0 });
+                    wrapped.push({ row: row, __mwId: getRowId(row, i), index: 0 });
                 }
 
                 if (sortState) {
-                    const sk = sortState.key;
+                    const sb = sortState.by;
                     const sign = sortState.dir === 'desc' ? -1 : 1;
                     wrapped.sort(function(a, b) {
-                        const va = a.row && hasOwn.call(a.row, sk) ? a.row[sk] : undefined;
-                        const vb = b.row && hasOwn.call(b.row, sk) ? b.row[sk] : undefined;
+                        const va = a.row && hasOwn.call(a.row, sb) ? a.row[sb] : undefined;
+                        const vb = b.row && hasOwn.call(b.row, sb) ? b.row[sb] : undefined;
                         return sign * compareValues(va, vb);
                     });
                 }
@@ -505,15 +509,15 @@
             }
 
             function setSort(opt) {
-                const key = opt && opt.key;
-                if (!key) {
+                const by = opt && opt.by;
+                if (!by) {
                     sortState = null;
                 } else {
-                    sortState = { key: String(key), dir: (opt && opt.dir === 'desc') ? 'desc' : 'asc' };
+                    sortState = { by: String(by), dir: (opt && opt.dir === 'desc') ? 'desc' : 'asc' };
                 }
                 currentPage = 1;
                 recomputeAndRender();
-                if (onSort) onSort(sortState ? { key: sortState.key, dir: sortState.dir } : { key: null, dir: null });
+                if (onSort) onSort(sortState ? { by: sortState.by, dir: sortState.dir } : { by: null, dir: null });
             }
 
             function setPage(opt) {
@@ -542,13 +546,13 @@
                 },
 
                 setSearch: function(opt) {
-                    searchQuery = (opt && typeof opt.query === 'string') ? opt.query : '';
+                    searchQuery = (opt && typeof opt.search === 'string') ? opt.search : '';
                     currentPage = 1;
                     recomputeAndRender();
                 },
 
                 setFilter: function(opt) {
-                    filterFn = (opt && typeof opt.fn === 'function') ? opt.fn : null;
+                    filterFn = (opt && typeof opt.filter === 'function') ? opt.filter : null;
                     currentPage = 1;
                     recomputeAndRender();
                 },
@@ -561,10 +565,13 @@
                 },
 
                 setSelected: function(opt) {
-                    selectedKeys.clear();
-                    const keys = opt && Array.isArray(opt.keys) ? opt.keys : [];
-                    for (let i = 0; i < keys.length; i++) {
-                        selectedKeys.add(String(keys[i]));
+                    selectedIds.clear();
+                    const rows = opt && Array.isArray(opt.rows) ? opt.rows : [];
+                    for (let i = 0; i < rows.length; i++) {
+                        if (rows[i] !== null && typeof rows[i] === 'object') {
+                            const id = rowIdMap.get(rows[i]);
+                            if (id) selectedIds.add(id);
+                        }
                     }
                     pruneSelection();
                     renderRowsOnly();
@@ -574,8 +581,8 @@
                 },
 
                 clearSelection: function() {
-                    if (selectedKeys.size === 0) return;
-                    selectedKeys.clear();
+                    if (selectedIds.size === 0) return;
+                    selectedIds.clear();
                     renderRowsOnly();
                     updateHeaderUI();
                     updateFooterUI();
@@ -589,9 +596,9 @@
                         page: currentPage,
                         pageSize: pageSize,
                         totalPages: totalPages,
-                        sort: sortState ? { key: sortState.key, dir: sortState.dir } : null,
+                        sort: sortState ? { by: sortState.by, dir: sortState.dir } : null,
                         search: searchQuery,
-                        selectedKeys: Array.from(selectedKeys)
+                        selectedCount: selectedIds.size
                     };
                 },
 
@@ -599,7 +606,7 @@
                     const delim = (opt && typeof opt.delimiter === 'string' && opt.delimiter) ? opt.delimiter : ',';
                     const selectedOnly = Boolean(opt && opt.selectedOnly);
                     const source = selectedOnly
-                        ? processedRows.filter(function(e) { return selectedKeys.has(e.__mwKey); })
+                        ? processedRows.filter(function(e) { return selectedIds.has(e.__mwId); })
                         : processedRows;
 
                     const lines = [];
@@ -607,7 +614,7 @@
                     for (let i = 0; i < source.length; i++) {
                         const row = source[i].row;
                         lines.push(columns.map(function(c) {
-                            const v = row && hasOwn.call(row, c.key) ? row[c.key] : '';
+                            const v = row && hasOwn.call(row, c.name) ? row[c.name] : '';
                             return csvEscape(v, delim);
                         }).join(delim));
                     }

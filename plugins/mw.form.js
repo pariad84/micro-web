@@ -1,5 +1,5 @@
 /**
- * mw.form.js v1.3.0 — Optional zero-dependency table-layout form plugin for micro-web
+ * mw.form.js v1.4.0 — Optional zero-dependency table-layout form plugin for micro-web
  * Declarative <th>/<td> table form with cols/colspan packing, validation, dirty tracking,
  * custom/display fields, and shared --mw-ui-* CSS-variable theming.
  * Browser: load after mw.js / mw.min.js to auto-register mw.form

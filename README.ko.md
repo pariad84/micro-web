@@ -1,4 +1,4 @@
-# micro-web (`mw.js` v1.3.0)
+# micro-web (`mw.js` v1.4.0)
 
 빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
@@ -136,8 +136,8 @@ const table = mw.grid({
   selectable: true,
   pageSize: 20,
   columns: [
-    { key: 'name', label: '이름', sortable: true },
-    { key: 'salary', label: '연봉', sortable: true, align: 'right', render: ({ value }) => `$${value.toLocaleString()}` }
+    { name: 'name', label: '이름', sortable: true },
+    { name: 'salary', label: '연봉', sortable: true, align: 'right', render: ({ value }) => `$${value.toLocaleString()}` }
   ]
 });
 
@@ -240,12 +240,12 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 | 메소드 | 목적 |
 | --- | --- |
-| `mw.grid({ target?, columns, rows?, key?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })` | 데이터 그리드 생성 (`{ el, ... }` 반환) |
+| `mw.grid({ target?, columns, rows?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })` | 데이터 그리드 생성 (`columns: [{ name, label, ... }]`, 내부 `WeakMap` 행 추적), `{ el, ... }` 반환 |
 | `mw.grid.configure({ injectStyles? })` | 스타일 자동 주입 여부 설정 |
-| `grid.setRows({ rows })` / `setSearch({ query })` / `setFilter({ fn })` | 데이터·텍스트 검색·커스텀 필터 갱신 (삭제된 행 선택 자동 정리) |
-| `grid.setSort({ key, dir? })` / `setPage({ page })` | 자연어·숫자 정렬 및 1기반 페이지 이동 |
-| `grid.getSelected()` / `setSelected({ keys })` / `clearSelection()` | 다중 행 선택 관리 (헤더 `indeterminate` 자동 동기화) |
-| `grid.getState()` | `{ total, filtered, page, pageSize, totalPages, sort, search, selectedKeys }` 반환 |
+| `grid.setRows({ rows })` / `setSearch({ search })` / `setFilter({ filter })` | 데이터·텍스트 검색·커스텀 필터 갱신 (삭제된 행 선택 자동 정리) |
+| `grid.setSort({ by, dir? })` / `setPage({ page })` | 자연어·숫자 정렬 (`{ by, dir }`, `mw.store`와 동일 형태) 및 1기반 페이지 이동 |
+| `grid.getSelected()` / `setSelected({ rows })` / `clearSelection()` | 다중 행 선택 관리 (헤더 `indeterminate` 자동 동기화) |
+| `grid.getState()` | `{ total, filtered, page, pageSize, totalPages, sort, search, selectedCount }` 반환 |
 | `grid.toCsv({ delimiter?, selectedOnly? }?)` | 필터·정렬된(또는 선택된) 행을 RFC 4180 CSV 문자열로 변환 |
 | `grid.destroy()` | 리스너 정리 및 DOM 제거 |
 

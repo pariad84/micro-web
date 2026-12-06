@@ -219,16 +219,15 @@
 
             const grid = mw.grid({
                 target: gridHost,
-                key: 'id',
                 rows,
                 pageSize: 10,
                 columns: [
-                    { key: 'code', label: 'Code', sortable: true, width: '100px' },
-                    { key: 'name', label: 'Name', sortable: true },
-                    { key: 'dept', label: 'Department', sortable: true },
-                    { key: 'email', label: 'Email' },
-                    { key: 'role', label: 'Role', sortable: true },
-                    { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => value ? ('$' + Number(value).toLocaleString()) : '-' }
+                    { name: 'code', label: 'Code', sortable: true, width: '100px' },
+                    { name: 'name', label: 'Name', sortable: true },
+                    { name: 'dept', label: 'Department', sortable: true },
+                    { name: 'email', label: 'Email' },
+                    { name: 'role', label: 'Role', sortable: true },
+                    { name: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => value ? ('$' + Number(value).toLocaleString()) : '-' }
                 ],
                 onRowClick: ({ row }) => {
                     editingId = row.id;

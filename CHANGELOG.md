@@ -2,6 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.4.0] - 2026-12-06
+
+- **Cross-Plugin Terminology Unification**:
+  - **`mw.grid`**: Unified column definitions to `{ name, label }` (matching `mw.form`), removed the `key` option in favor of internal `WeakMap` row identity (works out of the box with composite DB keys or keyless rows), simplified selection API to row objects (`onSelect({ rows })`, `setSelected({ rows })`, `getState().selectedCount`), matched setter keys to option names (`setSearch({ search })`, `setFilter({ filter })`), and unified sort objects to `{ by, dir }`.
+  - **`mw.store`**: Unified object sort syntax to `sort: { by, dir }` (matching `mw.grid`; string shorthand `sort: '-id'` unchanged).
+  - **`mw.ui.dropdown`**: Unified item `onClick` callback to single-object argument `onClick({ item })`.
+
 ## [1.3.0] - 2026-12-06
 
 - **Optional Table Form Plugin (`plugins/mw.form.js` — 4.6 KB gzip / 4.0 KB brotli)**:

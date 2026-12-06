@@ -1,5 +1,5 @@
 /**
- * mw.store.js v1.3.0 — Optional localStorage (+ memory fallback) CRUD store extension for micro-web
+ * mw.store.js v1.4.0 — Optional localStorage (+ memory fallback) CRUD store extension for micro-web
  * Browser: load after mw.js / mw.min.js to auto-register mw.store
  * ESM/CJS: mw.use({ plugin: store, options: { prefix: 'mw:' } })
  */
@@ -70,27 +70,29 @@
         if (sort) {
             if (typeof sort === 'string') {
                 sort = sort.charAt(0) === '-'
-                    ? { field: sort.slice(1), dir: 'desc' }
-                    : { field: sort, dir: 'asc' };
+                    ? { by: sort.slice(1), dir: 'desc' }
+                    : { by: sort, dir: 'asc' };
             }
             const sign = sort.dir === 'desc' ? -1 : 1;
-            const field = sort.field;
-            out = out.slice().sort(function(x, y) {
-                const a = x && hasOwn.call(x, field) ? x[field] : undefined;
-                const b = y && hasOwn.call(y, field) ? y[field] : undefined;
-                const an = a === undefined || a === null || (typeof a === 'number' && Number.isNaN(a));
-                const bn = b === undefined || b === null || (typeof b === 'number' && Number.isNaN(b));
-                if (an || bn) return an && bn ? 0 : (an ? 1 : -1);
-                let cmp;
-                if (typeof a === 'number' && typeof b === 'number') cmp = a < b ? -1 : (a > b ? 1 : 0);
-                else if (typeof a === 'boolean' && typeof b === 'boolean') cmp = (a ? 1 : 0) - (b ? 1 : 0);
-                else {
-                    const sa = String(a);
-                    const sb = String(b);
-                    cmp = numericCollator ? numericCollator.compare(sa, sb) : sa.localeCompare(sb, undefined, { numeric: true });
-                }
-                return sign * cmp;
-            });
+            const by = sort.by;
+            if (typeof by === 'string' && by !== '') {
+                out = out.slice().sort(function(x, y) {
+                    const a = x && hasOwn.call(x, by) ? x[by] : undefined;
+                    const b = y && hasOwn.call(y, by) ? y[by] : undefined;
+                    const an = a === undefined || a === null || (typeof a === 'number' && Number.isNaN(a));
+                    const bn = b === undefined || b === null || (typeof b === 'number' && Number.isNaN(b));
+                    if (an || bn) return an && bn ? 0 : (an ? 1 : -1);
+                    let cmp;
+                    if (typeof a === 'number' && typeof b === 'number') cmp = a < b ? -1 : (a > b ? 1 : 0);
+                    else if (typeof a === 'boolean' && typeof b === 'boolean') cmp = (a ? 1 : 0) - (b ? 1 : 0);
+                    else {
+                        const sa = String(a);
+                        const sb = String(b);
+                        cmp = numericCollator ? numericCollator.compare(sa, sb) : sa.localeCompare(sb, undefined, { numeric: true });
+                    }
+                    return sign * cmp;
+                });
+            }
         }
 
         if (query.page !== undefined || query.pageSize !== undefined) {

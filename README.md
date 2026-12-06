@@ -1,4 +1,4 @@
-# micro-web (`mw.js` v1.3.0)
+# micro-web (`mw.js` v1.4.0)
 
 An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
@@ -135,8 +135,8 @@ const table = mw.grid({
   selectable: true,
   pageSize: 20,
   columns: [
-    { key: 'name', label: 'Name', sortable: true },
-    { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value.toLocaleString()}` }
+    { name: 'name', label: 'Name', sortable: true },
+    { name: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value.toLocaleString()}` }
   ]
 });
 
@@ -239,12 +239,12 @@ Shares `--mw-ui-*` CSS variables with `mw.ui` (auto-injects `<style id="mw-grid-
 
 | Method | Purpose |
 | --- | --- |
-| `mw.grid({ target?, columns, rows?, key?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })` | Create a data grid; returns `{ el, ... }` |
+| `mw.grid({ target?, columns, rows?, pageSize?, page?, sort?, search?, filter?, selectable?, empty?, onRowClick?, onSelect?, onSort?, onPage? })` | Create a data grid (`columns: [{ name, label, ... }]`; internal row identity via `WeakMap`); returns `{ el, ... }` |
 | `mw.grid.configure({ injectStyles? })` | Configure style auto-injection |
-| `grid.setRows({ rows })` / `setSearch({ query })` / `setFilter({ fn })` | Update dataset, text search, or custom filter predicate (auto-prunes stale selections) |
-| `grid.setSort({ key, dir? })` / `setPage({ page })` | Control natural sorting and 1-based pagination |
-| `grid.getSelected()` / `setSelected({ keys })` / `clearSelection()` | Manage multi-row selection with automatic header `indeterminate` sync |
-| `grid.getState()` | Return `{ total, filtered, page, pageSize, totalPages, sort, search, selectedKeys }` |
+| `grid.setRows({ rows })` / `setSearch({ search })` / `setFilter({ filter })` | Update dataset, text search, or custom filter predicate (auto-prunes removed selections) |
+| `grid.setSort({ by, dir? })` / `setPage({ page })` | Control natural sorting (`{ by, dir }`, same shape as `mw.store`) and 1-based pagination |
+| `grid.getSelected()` / `setSelected({ rows })` / `clearSelection()` | Manage multi-row selection with automatic header `indeterminate` sync |
+| `grid.getState()` | Return `{ total, filtered, page, pageSize, totalPages, sort, search, selectedCount }` |
 | `grid.toCsv({ delimiter?, selectedOnly? }?)` | Export filtered/sorted (or selected) rows as RFC 4180 CSV string |
 | `grid.destroy()` | Clean up grid listeners and remove from DOM |
 

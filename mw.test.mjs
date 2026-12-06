@@ -222,10 +222,10 @@ const { default: formPlugin } = await import('./plugins/mw.form.mjs');
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.3.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.3.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.3.0');
-        assert.equal(mw.version, '1.3.0');
+describe('mw.js v1.4.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.4.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.4.0');
+        assert.equal(mw.version, '1.4.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -648,9 +648,11 @@ describe('mw.store (extension) — Flat-record CRUD, batch ops, pagination, and 
         assert.equal((await todos.get({ id: 1 })).title, 'Milk');
         assert.equal(await todos.get({ id: 999 }), null);
 
-        // Query where + sort
+        // Query where + sort (string shorthand & { by, dir } object)
         const open = await todos.get({ where: { done: false }, sort: '-rank' });
         assert.deepEqual(open.map((r) => r.title), ['Apples', 'Eggs', 'Milk']);
+        const openAsc = await todos.get({ where: { done: false }, sort: { by: 'rank', dir: 'asc' } });
+        assert.deepEqual(openAsc.map((r) => r.title), ['Milk', 'Eggs', 'Apples']);
 
         // Pagination via page / pageSize
         const p1 = await todos.get({ where: { done: false }, sort: 'rank', page: 1, pageSize: 2 });
@@ -1121,7 +1123,7 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         app.event.emit({ name: 'tab-ping' });
         assert.deepEqual(pings, ['a']);
 
-        // Dropdowns: single open at a time, item click, outside click, ESC
+        // Dropdowns: single open at a time, item click ({ item }), outside click, ESC
         const picked = [];
         const d1 = app.ui.dropdown({
             trigger: 'Actions',
@@ -1129,7 +1131,7 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
             items: [
                 { id: 'edit', label: 'Edit' },
                 { divider: true },
-                { id: 'del', label: 'Delete', danger: true }
+                { id: 'del', label: 'Delete', danger: true, onClick: ({ item }) => picked.push('click:' + item.id) }
             ]
         });
         const d2 = app.ui.dropdown({
@@ -1154,7 +1156,7 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         d1.open();
         const items = d1.el.querySelectorAll('button.mw-menu-item');
         items[1].dispatchEvent({ type: 'click' });
-        assert.deepEqual(picked, ['del']);
+        assert.deepEqual(picked, ['click:del', 'del']);
         assert.equal(d1.isOpen(), false);
 
         // Custom trigger preserves existing onClick AND ancestor clear() auto-closes open dropdown via onDestroy
@@ -1201,9 +1203,9 @@ describe('mw.grid (plugin) — Columns, sort, search/filter, keyed reuse, select
             pageSize: 2,
             selectable: true,
             columns: [
-                { key: 'name', label: 'Name', sortable: true },
-                { key: 'dept', label: 'Dept', sortable: true },
-                { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value}` }
+                { name: 'name', label: 'Name', sortable: true },
+                { name: 'dept', label: 'Dept', sortable: true },
+                { name: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => `$${value}` }
             ],
             onRowClick: ({ row }) => clicked.push(row.id)
         });
@@ -1213,22 +1215,22 @@ describe('mw.grid (plugin) — Columns, sort, search/filter, keyed reuse, select
         assert.equal(g.getState().totalPages, 3);
         assert.equal(g.el.querySelectorAll('tr.mw-grid-row').length, 2);
 
-        // Sort descending by salary via header click -> Carol (150), Item 2 (120) on page 1
-        g.setSort({ key: 'salary', dir: 'desc' });
+        // Sort descending by salary -> Carol (150), Item 2 (120) on page 1
+        g.setSort({ by: 'salary', dir: 'desc' });
         const trs1 = g.el.querySelectorAll('tr.mw-grid-row');
         assert.equal(trs1[0].querySelectorAll('td.mw-grid-td')[1].textContent, 'Carol');
         assert.equal(trs1[0].querySelectorAll('td.mw-grid-td')[3].textContent, '$150');
         assert.equal(trs1[1].querySelectorAll('td.mw-grid-td')[1].textContent, 'Item 2');
 
         // Natural sort on name ascending: Alice, Bob, Carol, Item 2, Item 10
-        g.setSort({ key: 'name', dir: 'asc' });
+        g.setSort({ by: 'name', dir: 'asc' });
         g.setPage({ page: 3 });
         assert.equal(g.el.querySelectorAll('tr.mw-grid-row')[0].querySelectorAll('td.mw-grid-td')[1].textContent, 'Item 10');
 
         // Search + filter
-        g.setSearch({ query: 'eng' });
+        g.setSearch({ search: 'eng' });
         assert.equal(g.getState().filtered, 3);
-        g.setFilter({ fn: (r) => r.salary >= 110 });
+        g.setFilter({ filter: (r) => r.salary >= 110 });
         assert.equal(g.getState().filtered, 2);
 
         // Row click fires callback
@@ -1241,51 +1243,54 @@ describe('mw.grid (plugin) — Columns, sort, search/filter, keyed reuse, select
         assert.equal(csv.split('\r\n')[1], '"Alice, ""A""",Eng,110');
 
         // Empty state
-        g.setSearch({ query: 'nonexistent-xyz' });
+        g.setSearch({ search: 'nonexistent-xyz' });
         assert.equal(g.el.querySelectorAll('td.mw-grid-empty').length, 1);
 
         g.destroy();
     });
 
-    it('tracks selection with indeterminate header state, prunes stale keys on setRows, and reuses keyed TR nodes', () => {
+    it('tracks keyless rows internally via WeakMap across sort/filter/setRows and reuses TR nodes', () => {
         const app = createInstance().use({ plugin: gridPlugin, options: { injectStyles: false } });
         const selLog = [];
+        // Keyless rows (no "id" field at all — simulates composite DB keys)
+        const rowA = { company: 'A', empNo: 1, label: 'Alpha', score: 10 };
+        const rowB = { company: 'A', empNo: 2, label: 'Beta', score: 30 };
+        const rowC = { company: 'B', empNo: 1, label: 'Gamma', score: 20 };
+
         const g = app.grid({
             pageSize: 0,
             selectable: true,
-            rows: [
-                { id: 'a', label: 'Alpha', score: 10 },
-                { id: 'b', label: 'Beta', score: 30 },
-                { id: 'c', label: 'Gamma', score: 20 }
-            ],
+            rows: [rowA, rowB, rowC],
             columns: [
-                { key: 'label', label: 'Label', sortable: true },
-                { key: 'score', label: 'Score', sortable: true }
+                { name: 'label', label: 'Label', sortable: true },
+                { name: 'score', label: 'Score', sortable: true }
             ],
-            onSelect: ({ keys }) => selLog.push(keys.slice())
+            onSelect: ({ rows }) => selLog.push(rows.map((r) => r.label))
         });
 
         assert.equal(document.getElementById('mw-grid-styles'), null);
 
-        // Keyed TR reuse across sort
+        // Select rowB before sorting -> selection and TR node both move with rowB
+        g.setSelected({ rows: [rowB] });
         const beforeRows = g.el.querySelectorAll('tr.mw-grid-row');
         const trA = beforeRows[0];
         const trB = beforeRows[1];
-        g.setSort({ key: 'score', dir: 'desc' });
+        g.setSort({ by: 'score', dir: 'desc' });
         const afterRows = g.el.querySelectorAll('tr.mw-grid-row');
         assert.equal(afterRows[0], trB);
         assert.equal(afterRows[2], trA);
+        assert.deepEqual(g.getSelected(), [rowB]);
+        assert.equal(g.getState().selectedCount, 1);
+        assert.deepEqual(g.getState().sort, { by: 'score', dir: 'desc' });
 
         // Partial selection -> header indeterminate = true
-        g.setSelected({ keys: ['b'] });
         const headerChk = g.el.querySelectorAll('th.mw-grid-check-col')[0].childNodes[0];
         assert.equal(headerChk.checked, false);
         assert.equal(headerChk.indeterminate, true);
-        assert.equal(g.getSelected().length, 1);
         assert.equal(g.toCsv({ selectedOnly: true }).split('\r\n').length, 2);
 
-        // Prune removed row on setRows
-        g.setRows({ rows: [{ id: 'a', label: 'Alpha', score: 10 }] });
+        // Prune removed row on setRows while keeping remaining references valid
+        g.setRows({ rows: [rowA] });
         assert.equal(g.getSelected().length, 0);
         assert.equal(headerChk.indeterminate, false);
 

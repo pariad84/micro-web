@@ -1,5 +1,5 @@
 /**
- * mw.router.js v1.3.0 — Optional zero-dependency SPA router plugin for micro-web
+ * mw.router.js v1.4.0 — Optional zero-dependency SPA router plugin for micro-web
  * Supports hash, history, and memory modes, :param & * wildcards, query parsing,
  * sync/async guards & views, and automatic outlet cleanup via mw.component.render.
  * Browser: load after mw.js / mw.min.js to auto-register mw.router

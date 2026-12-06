@@ -90,7 +90,7 @@ export interface DropdownItem {
     danger?: boolean;
     disabled?: boolean;
     divider?: boolean;
-    onClick?: (item: DropdownItem) => void;
+    onClick?: (ctx: { item: DropdownItem }) => void;
 }
 
 export interface DropdownOptions {

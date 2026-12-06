@@ -1,5 +1,5 @@
 /**
- * mw.ui.js v1.3.0 — Optional zero-dependency UI primitives plugin for micro-web
+ * mw.ui.js v1.4.0 — Optional zero-dependency UI primitives plugin for micro-web
  * 5 core widgets: modal, confirm, toast, tabs, dropdown + configure()
  * Auto-injects minimal CSS-variable styles (opt-out with injectStyles: false).
  * Browser: load after mw.js / mw.min.js to auto-register mw.ui
@@ -550,7 +550,7 @@
                         onClick: function() {
                             if (item.disabled) return;
                             close();
-                            if (typeof item.onClick === 'function') item.onClick(item);
+                            if (typeof item.onClick === 'function') item.onClick({ item: item });
                             if (typeof opt.onSelect === 'function') opt.onSelect({ item: item, id: item.id });
                         }
                     });

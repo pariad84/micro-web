@@ -6,7 +6,7 @@ export type FlatRecord<T extends Record<string, unknown> = Record<string, unknow
 
 export interface QueryOptions<T extends Record<string, unknown> = Record<string, unknown>> {
     where?: Partial<FlatRecord<T>> | ((row: FlatRecord<T>) => boolean);
-    sort?: string | { field: string; dir?: 'asc' | 'desc' };
+    sort?: string | { by: string; dir?: 'asc' | 'desc' };
     offset?: number;
     limit?: number;
     page?: number;
