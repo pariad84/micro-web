@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.2.1)
+# micro-web (`mw.js` v1.3.0)
 
-빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**)입니다.  
+빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.9 KB min+gzip** / **4.4 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
 
 [English Documentation (README.md)](./README.md) · [변경 이력 (CHANGELOG.md)](./CHANGELOG.md) · [예제](#예제)
@@ -12,6 +12,7 @@
 | `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 | `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
 | `plugins/mw.grid.min.js` | 선택 플러그인 (`mw.grid` 데이터 그리드 + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
+| `plugins/mw.form.min.js` | 선택 플러그인 (`mw.form` 테이블 폼 + 검증) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
 
 ## 설계 원칙
 
@@ -93,7 +94,7 @@
 </script>
 ```
 
-### 선택 플러그인: `mw.store`, `mw.router`, `mw.ui`, `mw.grid`
+### 선택 플러그인: `mw.store`, `mw.router`, `mw.ui`, `mw.grid`, `mw.form`
 
 브라우저에서는 `mw.min.js` 뒤에 원하는 `plugins/*.min.js`를 추가하면 `mw`에 자동 등록되며, ESM/CJS에서는 `mw.use()`로 연결합니다:
 
@@ -103,11 +104,13 @@ import store from 'micro-web/store';
 import router from 'micro-web/router';
 import ui from 'micro-web/ui';
 import grid from 'micro-web/grid';
+import form from 'micro-web/form';
 
 use({ plugin: store, options: { prefix: 'app:' } });
 use({ plugin: router, options: { mode: 'hash' } });
 use({ plugin: ui, options: { injectStyles: true } }); // 헤드리스 사용 시 false
 use({ plugin: grid, options: { injectStyles: true } });
+use({ plugin: form, options: { injectStyles: true } });
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: '장보기', done: false } });
@@ -138,8 +141,21 @@ const table = mw.grid({
   ]
 });
 
+const editor = mw.form({
+  target: document.getElementById('form'),
+  cols: 2,
+  fields: [
+    { name: 'name', label: '이름', type: 'text', required: true },
+    { name: 'email', label: '이메일', type: 'email', required: true },
+    { name: 'memo', label: '비고', type: 'textarea', colspan: 2 }
+  ],
+  submitText: '저장',
+  onSubmit: ({ values }) => console.log(values)
+});
+editor.set({ values: { name: '김민준', email: 'minjun@example.com' } });
+
 // 독립 인스턴스 (마이크로 프론트엔드·테스트 격리)
-const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui }).use({ plugin: grid });
+const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui }).use({ plugin: grid }).use({ plugin: form });
 ```
 
 ### 커스텀 플러그인 작성 (`mw.use`)
@@ -233,6 +249,20 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | `grid.toCsv({ delimiter?, selectedOnly? }?)` | 필터·정렬된(또는 선택된) 행을 RFC 4180 CSV 문자열로 변환 |
 | `grid.destroy()` | 리스너 정리 및 DOM 제거 |
 
+### 선택 플러그인 — `plugins/mw.form.js` (11개)
+
+`mw.ui`·`mw.grid`와 동일한 `--mw-ui-*` CSS 변수를 공유하는 선언적 `<th>`/`<td>` 테이블 폼입니다(`<style id="mw-form-styles">` 자동 주입, `injectStyles: false`로 해제 가능):
+
+| 메소드 | 목적 |
+| --- | --- |
+| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | 테이블 폼 생성 (`text`, `email`, `number`, `date`, `select`, `radio`, 단일/다중 `checkbox`, `textarea`, `display`, `custom`), `{ el, ... }` 반환 |
+| `mw.form.configure({ injectStyles? })` | 스타일 자동 주입 여부 설정 |
+| `form.get()` / `form.set({ values })` | 현재 값 추출, 또는 생성 후 값 주입 및 변경 기준점 갱신 |
+| `form.reset()` / `form.clear()` | 마지막 기준점으로 되돌리기(`reset`) 또는 전체 빈 기본값 초기화(`clear`) |
+| `form.validate()` | 유효성 검사 (`required`, `email`, `min`/`max`, `minLength`/`maxLength`, `pattern`, 커스텀 `validate`), `{ valid, errors, values }` 반환 |
+| `form.setErrors({ errors })` / `clearErrors()` | 서버/외부 필드 에러 주입 또는 에러 일괄 해제 |
+| `form.isDirty()` / `setDisabled({ disabled })` / `destroy()` | 변경 여부 확인, 저장 중 입력 잠금/해제, DOM 정리 |
+
 ---
 
 ## 모듈 상세
@@ -269,6 +299,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 - **[examples/spa.html](./examples/spa.html)** *(코어 + `mw.store` + `mw.router`)* — 멀티페이지 노트 SPA (해시 라우팅, URL 쿼리 동기화 필터, 비동기 `:id` 상세·수정 뷰, `before()` 관리자 가드 리다이렉트, 404 폴백, 브라우저 뒤로/앞으로가기)
 - **[examples/ui.html](./examples/ui.html)** *(코어 + `mw.ui`)* — 5종 UI 프리미티브 쇼케이스 (`toast`, `modal`, 중첩 `confirm`, `dropdown`, `tabs`) 및 `--mw-ui-*` CSS 변수 기반 라이트/다크 테마 전환
 - **[examples/grid.html](./examples/grid.html)** *(코어 + `mw.grid` + `mw.ui`)* — 120행 직원 디렉터리 데이터 그리드 (컬럼 클릭 정렬, 검색·부서 필터, `indeterminate` 다중 선택, CSV 미리보기, 일괄 삭제 확인, 행 상세 모달, 페이징, 다크/라이트 테마)
+- **[examples/form.html](./examples/form.html)** *(코어 + `mw.form` + `mw.grid` + `mw.ui`)* — 테이블형 등록·수정 폼 (`cols: 2` / `colspan: 2` 배치, 그리드 행 클릭 시 `form.set({ values })` 지연 주입, `isDirty()` 상태 배지, 유효성·서버 에러 주입, 다크/라이트 테마)
 
 ---
 

@@ -1,6 +1,6 @@
-# micro-web (`mw.js` v1.2.1)
+# micro-web (`mw.js` v1.3.0)
 
-An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
+An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.9 KB min+gzip** / **4.4 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**, `mw.form` **4.6 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
 [한국어 문서 (README.ko.md)](./README.ko.md) · [Changelog](./CHANGELOG.md) · [Examples](#examples)
 
@@ -11,6 +11,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / *
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 | `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
 | `plugins/mw.grid.min.js` | Optional plugin (`mw.grid` data grid + CSV) | 27.7 KB | 11.2 KB | **4.3 KB** | **3.8 KB** |
+| `plugins/mw.form.min.js` | Optional plugin (`mw.form` table form + validation) | 31.3 KB | 14.3 KB | **4.6 KB** | **4.0 KB** |
 
 ## Design Principles
 
@@ -92,7 +93,7 @@ Drop a single `<script>` tag — no bundler or server required:
 </script>
 ```
 
-### Optional Plugins: `mw.store`, `mw.router`, `mw.ui`, `mw.grid`
+### Optional Plugins: `mw.store`, `mw.router`, `mw.ui`, `mw.grid`, `mw.form`
 
 Load any plugin under `plugins/` after `mw.min.js` in the browser (auto-registers on `mw`), or register them via `mw.use()` in ESM/CJS:
 
@@ -102,11 +103,13 @@ import store from 'micro-web/store';
 import router from 'micro-web/router';
 import ui from 'micro-web/ui';
 import grid from 'micro-web/grid';
+import form from 'micro-web/form';
 
 use({ plugin: store, options: { prefix: 'app:' } });
 use({ plugin: router, options: { mode: 'hash' } });
 use({ plugin: ui, options: { injectStyles: true } }); // pass false for headless mode
 use({ plugin: grid, options: { injectStyles: true } });
+use({ plugin: form, options: { injectStyles: true } });
 
 const todos = mw.store({ key: 'todos' });
 await todos.add({ item: { title: 'Buy milk', done: false } });
@@ -137,8 +140,21 @@ const table = mw.grid({
   ]
 });
 
+const editor = mw.form({
+  target: document.getElementById('form'),
+  cols: 2,
+  fields: [
+    { name: 'name', label: 'Name', type: 'text', required: true },
+    { name: 'email', label: 'Email', type: 'email', required: true },
+    { name: 'memo', label: 'Notes', type: 'textarea', colspan: 2 }
+  ],
+  submitText: 'Save',
+  onSubmit: ({ values }) => console.log(values)
+});
+editor.set({ values: { name: 'Alice', email: 'alice@example.com' } });
+
 // Isolated instance (for micro-frontends or tests)
-const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui }).use({ plugin: grid });
+const app = createInstance().use({ plugin: store }).use({ plugin: router }).use({ plugin: ui }).use({ plugin: grid }).use({ plugin: form });
 ```
 
 ### Writing a Custom Plugin (`mw.use`)
@@ -232,6 +248,20 @@ Shares `--mw-ui-*` CSS variables with `mw.ui` (auto-injects `<style id="mw-grid-
 | `grid.toCsv({ delimiter?, selectedOnly? }?)` | Export filtered/sorted (or selected) rows as RFC 4180 CSV string |
 | `grid.destroy()` | Clean up grid listeners and remove from DOM |
 
+### Optional Plugin — `plugins/mw.form.js` (11 methods)
+
+Declarative `<th>`/`<td>` table-layout form sharing `--mw-ui-*` CSS variables (`<style id="mw-form-styles">` auto-injected once, opt-out with `injectStyles: false`):
+
+| Method | Purpose |
+| --- | --- |
+| `mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })` | Create a table form (`text`, `email`, `number`, `date`, `select`, `radio`, single/multi `checkbox`, `textarea`, `display`, `custom`); returns `{ el, ... }` |
+| `mw.form.configure({ injectStyles? })` | Configure style auto-injection |
+| `form.get()` / `form.set({ values })` | Read current coerced values, or populate fields lazily and update the dirty baseline |
+| `form.reset()` / `form.clear()` | Revert to last loaded baseline (`reset`) or empty all fields to defaults (`clear`) |
+| `form.validate()` | Validate rules (`required`, `email`, `min`/`max`, `minLength`/`maxLength`, `pattern`, custom `validate`); returns `{ valid, errors, values }` |
+| `form.setErrors({ errors })` / `clearErrors()` | Inject server/external field errors or clear all error messages |
+| `form.isDirty()` / `setDisabled({ disabled })` / `destroy()` | Check dirty state, lock/unlock controls during save, or destroy form |
+
 ---
 
 ## Module Details
@@ -268,6 +298,7 @@ Open directly in a browser — zero build step:
 - **[examples/spa.html](./examples/spa.html)** *(Core + `mw.store` + `mw.router`)* — Multi-Page Notes SPA with hash routing, URL query-synced filtering, async `:id` detail & edit views, `before()` admin route guard with redirect, 404 fallback, and browser Back/Forward history
 - **[examples/ui.html](./examples/ui.html)** *(Core + `mw.ui`)* — UI Primitives Showcase demonstrating all 5 widgets (`toast`, `modal`, stacked `confirm`, `dropdown`, `tabs`) plus instant Dark/Light theming via `--mw-ui-*` CSS variables
 - **[examples/grid.html](./examples/grid.html)** *(Core + `mw.grid` + `mw.ui`)* — Employee Directory Data Grid with 120 rows, natural column sorting, search & department filtering, `indeterminate` multi-selection, CSV export preview, bulk delete confirm, row detail modal, pagination, and Dark/Light theming
+- **[examples/form.html](./examples/form.html)** *(Core + `mw.form` + `mw.grid` + `mw.ui`)* — Table-Layout Registration & Edit Form with `cols: 2` / `colspan: 2` packing, lazy `form.set({ values })` on grid row click, `isDirty()` badge, validation & server error injection, and Dark/Light theming
 
 ---
 

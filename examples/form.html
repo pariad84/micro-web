@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro-web — Table Form Showcase (Core + mw.form + mw.grid + mw.ui)</title>
+    <style>
+        :root {
+            --page-bg: #f5f7fb;
+            --page-ink: #0f172a;
+            --page-muted: #64748b;
+            --page-line: #e2e8f0;
+        }
+        body.dark {
+            --page-bg: #0f172a;
+            --page-ink: #f8fafc;
+            --page-muted: #94a3b8;
+            --page-line: #334155;
+            --mw-ui-bg: #162033;
+            --mw-ui-surface: #1e293b;
+            --mw-ui-ink: #f8fafc;
+            --mw-ui-muted: #94a3b8;
+            --mw-ui-border: #334155;
+            --mw-ui-accent: #6366f1;
+            --mw-ui-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+            background: var(--page-bg);
+            color: var(--page-ink);
+            line-height: 1.5;
+            padding: 24px 16px 64px;
+            transition: background .15s, color .15s;
+        }
+        .wrap { max-width: 1020px; margin: 0 auto; }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .title-group h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+        .pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(59, 91, 219, .14);
+            color: var(--mw-ui-accent, #3b5bdb);
+            white-space: nowrap;
+        }
+        .pill.dirty { background: rgba(230, 119, 0, .16); color: #e67700; }
+        .pill.clean { background: rgba(12, 166, 120, .14); color: #0ca678; }
+        .bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 18px 0 10px;
+        }
+        .bar h2 { margin: 0; font-size: 15px; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .hint { font-size: 12px; color: var(--page-muted); margin: 0 0 10px; }
+    </style>
+</head>
+<body>
+    <div id="app" class="wrap"></div>
+
+    <script src="../mw.min.js"></script>
+    <script src="../plugins/mw.ui.min.js"></script>
+    <script src="../plugins/mw.grid.min.js"></script>
+    <script src="../plugins/mw.form.min.js"></script>
+    <script>
+        (function() {
+            const { h } = mw.element;
+            const { render } = mw.component;
+
+            let nextId = 4;
+            let editingId = null;
+            let rows = [
+                {
+                    id: 1,
+                    code: 'EMP-001',
+                    name: 'Kim Minjun',
+                    dept: 'Engineering',
+                    email: 'minjun@example.com',
+                    salary: 92000,
+                    joined: '2024-03-11',
+                    role: 'admin',
+                    active: true,
+                    skills: ['JS', 'SQL'],
+                    memo: 'Core platform maintainer.'
+                },
+                {
+                    id: 2,
+                    code: 'EMP-002',
+                    name: 'Lee Seoyeon',
+                    dept: 'Design',
+                    email: 'seoyeon@example.com',
+                    salary: 86000,
+                    joined: '2024-07-01',
+                    role: 'user',
+                    active: true,
+                    skills: ['CSS', 'Figma'],
+                    memo: 'Design system lead.'
+                },
+                {
+                    id: 3,
+                    code: 'EMP-003',
+                    name: 'Park Jiho',
+                    dept: 'Product',
+                    email: 'jiho@example.com',
+                    salary: 88000,
+                    joined: '2025-01-15',
+                    role: 'user',
+                    active: false,
+                    skills: ['SQL'],
+                    memo: 'Onboarding roadmap.'
+                }
+            ];
+
+            const dirtyPill = h({ tag: 'span', class: 'pill clean', id: 'dirty-pill', text: 'Clean' });
+            const modeTitle = h({ tag: 'h2', id: 'mode-title', text: 'New Employee Registration' });
+
+            function syncDirty() {
+                const dirty = form.isDirty();
+                render({
+                    target: dirtyPill,
+                    class: ['pill', dirty ? 'dirty' : 'clean'],
+                    text: dirty ? 'Unsaved changes' : 'Clean'
+                });
+            }
+
+            let dark = false;
+            const themeBtn = h({
+                tag: 'button',
+                type: 'button',
+                class: 'mw-btn',
+                id: 'theme-btn',
+                text: 'Dark Theme',
+                onClick: () => {
+                    dark = !dark;
+                    document.body.classList.toggle('dark', dark);
+                    render({ target: themeBtn, text: dark ? 'Light Theme' : 'Dark Theme' });
+                }
+            });
+
+            const formHost = h({ tag: 'div', id: 'form-host' });
+            const gridHost = h({ tag: 'div', id: 'grid-host' });
+
+            // Create form ONCE without initial values; populate later via form.set({ values })
+            const form = mw.form({
+                target: formHost,
+                cols: 2,
+                submitText: 'Save Employee',
+                resetText: 'Reset',
+                onChange: () => syncDirty(),
+                onReset: () => syncDirty(),
+                onSubmit: ({ values }) => {
+                    if (editingId === null) {
+                        const created = Object.assign({}, values, {
+                            id: nextId,
+                            code: 'EMP-' + String(nextId).padStart(3, '0')
+                        });
+                        nextId++;
+                        rows = [created, ...rows];
+                        grid.setRows({ rows });
+                        editingId = created.id;
+                        form.set({ values: created });
+                        render({ target: modeTitle, text: 'Edit Employee — ' + created.code });
+                        mw.ui.toast({ message: 'Created ' + created.name + ' (' + created.code + ')', type: 'success' });
+                    } else {
+                        rows = rows.map((r) => (r.id === editingId ? Object.assign({}, r, values, { id: r.id, code: r.code }) : r));
+                        grid.setRows({ rows });
+                        const updated = rows.find((r) => r.id === editingId);
+                        form.set({ values: updated });
+                        mw.ui.toast({ message: 'Updated ' + updated.name, type: 'success' });
+                    }
+                    syncDirty();
+                },
+                fields: [
+                    { name: 'code', label: 'Employee Code', type: 'display', defaultValue: '(Auto-generated)' },
+                    { name: 'name', label: 'Full Name', type: 'text', required: 'Please enter a full name.', placeholder: 'e.g. Choi Yuna' },
+                    { name: 'dept', label: 'Department', type: 'select', required: true, options: ['Engineering', 'Design', 'Product', 'Operations'] },
+                    { name: 'email', label: 'Email', type: 'email', required: 'Email is required.', placeholder: 'name@example.com' },
+                    { name: 'salary', label: 'Salary (USD)', type: 'number', min: 0, placeholder: '85000', help: 'Must be 0 or greater.' },
+                    { name: 'joined', label: 'Start Date', type: 'date' },
+                    {
+                        name: 'role',
+                        label: 'Role',
+                        type: 'radio',
+                        required: true,
+                        defaultValue: 'user',
+                        options: [{ value: 'admin', label: 'Admin' }, { value: 'user', label: 'Member' }]
+                    },
+                    { name: 'active', label: 'Status', type: 'checkbox', checkLabel: 'Active account', defaultValue: true },
+                    {
+                        name: 'skills',
+                        label: 'Skills',
+                        type: 'checkbox',
+                        colspan: 2,
+                        options: ['JS', 'CSS', 'SQL', 'Figma']
+                    },
+                    {
+                        name: 'memo',
+                        label: 'Notes',
+                        type: 'textarea',
+                        colspan: 2,
+                        placeholder: 'Full-width colspan=2 notes...'
+                    }
+                ]
+            });
+
+            const grid = mw.grid({
+                target: gridHost,
+                key: 'id',
+                rows,
+                pageSize: 10,
+                columns: [
+                    { key: 'code', label: 'Code', sortable: true, width: '100px' },
+                    { key: 'name', label: 'Name', sortable: true },
+                    { key: 'dept', label: 'Department', sortable: true },
+                    { key: 'email', label: 'Email' },
+                    { key: 'role', label: 'Role', sortable: true },
+                    { key: 'salary', label: 'Salary', sortable: true, align: 'right', render: ({ value }) => value ? ('$' + Number(value).toLocaleString()) : '-' }
+                ],
+                onRowClick: ({ row }) => {
+                    editingId = row.id;
+                    form.set({ values: row });
+                    render({ target: modeTitle, text: 'Edit Employee — ' + row.code });
+                    syncDirty();
+                    mw.ui.toast({ message: 'Loaded ' + row.code + ' into form', type: 'info', duration: 1800 });
+                }
+            });
+
+            render({
+                target: document.getElementById('app'),
+                children: [
+                    h({
+                        tag: 'header',
+                        children: [
+                            h({
+                                tag: 'div',
+                                class: 'title-group',
+                                children: [
+                                    h({ tag: 'h1', text: 'Table Form + Directory' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.form' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.grid' }),
+                                    h({ tag: 'span', class: 'pill', text: 'mw.ui' })
+                                ]
+                            }),
+                            themeBtn
+                        ]
+                    }),
+                    h({
+                        tag: 'div',
+                        class: 'bar',
+                        children: [
+                            h({ tag: 'div', class: 'title-group', children: [modeTitle, dirtyPill] }),
+                            h({
+                                tag: 'div',
+                                class: 'actions',
+                                children: [
+                                    h({
+                                        tag: 'button',
+                                        type: 'button',
+                                        class: 'mw-btn',
+                                        id: 'new-btn',
+                                        text: '+ New Employee',
+                                        onClick: () => {
+                                            editingId = null;
+                                            form.clear();
+                                            render({ target: modeTitle, text: 'New Employee Registration' });
+                                            syncDirty();
+                                        }
+                                    }),
+                                    h({
+                                        tag: 'button',
+                                        type: 'button',
+                                        class: 'mw-btn',
+                                        id: 'server-err-btn',
+                                        text: 'Simulate Server Error',
+                                        onClick: () => {
+                                            form.setErrors({ errors: { email: 'Email is already registered on server.' } });
+                                        }
+                                    })
+                                ]
+                            })
+                        ]
+                    }),
+                    formHost,
+                    h({
+                        tag: 'div',
+                        class: 'bar',
+                        children: h({ tag: 'h2', text: 'Directory (Click any row to load into form via form.set)' })
+                    }),
+                    h({ tag: 'p', class: 'hint', text: 'Demonstrates creating mw.form once without initial values, then calling form.set({ values }) or form.clear().' }),
+                    gridHost
+                ]
+            });
+        })();
+    </script>
+</body>
+</html>

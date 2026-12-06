@@ -216,15 +216,16 @@ const { default: storePlugin } = await import('./plugins/mw.store.mjs');
 const { default: routerPlugin } = await import('./plugins/mw.router.mjs');
 const { default: uiPlugin } = await import('./plugins/mw.ui.mjs');
 const { default: gridPlugin } = await import('./plugins/mw.grid.mjs');
+const { default: formPlugin } = await import('./plugins/mw.form.mjs');
 
 // =========================================================================
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.2.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.2.1 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.2.1');
-        assert.equal(mw.version, '1.2.1');
+describe('mw.js v1.3.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.3.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.3.0');
+        assert.equal(mw.version, '1.3.0');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
@@ -263,6 +264,7 @@ describe('mw.js v1.2.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.router.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.ui.js', import.meta.url), 'utf8'), sandbox);
         vm.runInNewContext(readFileSync(new URL('./plugins/mw.grid.js', import.meta.url), 'utf8'), sandbox);
+        vm.runInNewContext(readFileSync(new URL('./plugins/mw.form.js', import.meta.url), 'utf8'), sandbox);
 
         assert.equal(typeof sandbox.mw.store, 'function');
         assert.equal(typeof sandbox.mw.store.configure, 'function');
@@ -274,6 +276,8 @@ describe('mw.js v1.2.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation
         assert.equal(typeof sandbox.mw.ui.dropdown, 'function');
         assert.equal(typeof sandbox.mw.grid, 'function');
         assert.equal(typeof sandbox.mw.grid.configure, 'function');
+        assert.equal(typeof sandbox.mw.form, 'function');
+        assert.equal(typeof sandbox.mw.form.configure, 'function');
         const row = await sandbox.mw.store({ key: 'demo' }).add({ item: { title: 'browser-ok' } });
         assert.equal(row.id, 1);
         assert.equal((await sandbox.mw.store({ key: 'demo' }).get({ id: 1 })).title, 'browser-ok');
@@ -1286,5 +1290,160 @@ describe('mw.grid (plugin) — Columns, sort, search/filter, keyed reuse, select
         assert.equal(headerChk.indeterminate, false);
 
         g.destroy();
+    });
+});
+
+describe('mw.form (plugin) — Table packing, lazy set(), validation, dirty tracking, and controls', () => {
+    beforeEach(() => {
+        component.clear({ target: document.head });
+        component.clear({ target: document.body });
+    });
+
+    it('packs cols/colspan rows, creates empty then populates via set(), tracks isDirty, reset(), and clear()', () => {
+        const app = createInstance().use({ plugin: formPlugin });
+        const host = app.element.h({ tag: 'div' });
+        document.body.appendChild(host);
+
+        const changes = [];
+        const f = app.form({
+            target: host,
+            cols: 2,
+            onChange: ({ name, value }) => changes.push([name, value]),
+            fields: [
+                { name: 'code', label: 'Code', type: 'display' },
+                { name: 'name', label: 'Name', type: 'text', required: true },
+                { name: 'dept', label: 'Dept', type: 'select', options: ['Eng', 'Design'] },
+                { name: 'salary', label: 'Salary', type: 'number', min: 100 },
+                { name: 'role', label: 'Role', type: 'radio', options: ['admin', 'user'] },
+                { name: 'active', label: 'Active', type: 'checkbox', checkLabel: 'Enabled' },
+                { name: 'tags', label: 'Tags', type: 'checkbox', options: ['js', 'css', 'sql'] },
+                { name: 'memo', label: 'Memo', type: 'textarea', colspan: 2 }
+            ]
+        });
+
+        assert.equal(document.getElementById('mw-form-styles').tagName, 'STYLE');
+        assert.equal(f.isDirty(), false);
+
+        // Row packing: 7 single-slot fields -> 4th row has 1 field + 1 pad cell, then 5th row has colspan=2 (td colspan=3)
+        const trs = f.el.querySelectorAll('tr.mw-form-tr');
+        assert.equal(trs.length, 5);
+        assert.equal(trs[3].querySelectorAll('td.mw-form-pad')[0].getAttribute('colspan'), '2');
+        assert.equal(trs[4].querySelectorAll('td.mw-form-td')[0].getAttribute('colspan'), '3');
+
+        // Lazy populate via set() updates baseline so isDirty() stays false
+        f.set({
+            values: {
+                code: 'EMP-001',
+                name: 'Alice',
+                dept: 'Design',
+                salary: 500,
+                role: 'admin',
+                active: true,
+                tags: ['js', 'sql'],
+                memo: 'Notes'
+            }
+        });
+        assert.equal(f.isDirty(), false);
+        assert.deepEqual(f.get(), {
+            code: 'EMP-001',
+            name: 'Alice',
+            dept: 'Design',
+            salary: 500,
+            role: 'admin',
+            active: true,
+            tags: ['js', 'sql'],
+            memo: 'Notes'
+        });
+
+        // Edit input -> isDirty() becomes true, onChange fires
+        const nameInput = f.el.querySelectorAll('input.mw-form-input')[0];
+        nameInput.value = 'Alice Edited';
+        nameInput.dispatchEvent({ type: 'input' });
+        assert.equal(f.isDirty(), true);
+        assert.deepEqual(changes, [['name', 'Alice Edited']]);
+
+        // reset() reverts to last set() baseline
+        f.reset();
+        assert.equal(f.get().name, 'Alice');
+        assert.equal(f.isDirty(), false);
+
+        // clear() empties all fields & resets baseline
+        f.clear();
+        assert.equal(f.get().name, '');
+        assert.equal(f.get().salary, null);
+        assert.equal(f.get().active, false);
+        assert.deepEqual(f.get().tags, []);
+        assert.equal(f.isDirty(), false);
+
+        f.destroy();
+    });
+
+    it('validates rules, handles setErrors/setDisabled/custom fields, and respects injectStyles: false', () => {
+        const app = createInstance().use({ plugin: formPlugin, options: { injectStyles: false } });
+        const submitted = [];
+        let customSetter = null;
+
+        const f = app.form({
+            cols: 1,
+            submitText: 'Save',
+            resetText: 'Reset',
+            onSubmit: ({ values }) => submitted.push(values),
+            fields: [
+                { name: 'email', label: 'Email', type: 'email', required: 'Email required' },
+                {
+                    name: 'age',
+                    label: 'Age',
+                    type: 'number',
+                    min: 18,
+                    validate: ({ value }) => (value === 99 ? 'Reserved age' : null)
+                },
+                { name: 'locked', label: 'Locked', type: 'text', disabled: true, defaultValue: 'RO' },
+                {
+                    name: 'rating',
+                    label: 'Rating',
+                    type: 'custom',
+                    defaultValue: 3,
+                    render: ({ value, setValue }) => {
+                        customSetter = setValue;
+                        return app.element.h({ tag: 'span', text: `Stars:${value}` });
+                    }
+                }
+            ]
+        });
+
+        assert.equal(document.getElementById('mw-form-styles'), null);
+
+        // Invalid submit blocked
+        f.el.dispatchEvent({ type: 'submit', preventDefault() {} });
+        assert.equal(submitted.length, 0);
+        const v1 = f.validate();
+        assert.equal(v1.valid, false);
+        assert.equal(v1.errors.email, 'Email required');
+
+        // Custom field update + valid values
+        customSetter(5);
+        f.set({ values: { email: 'a@b.com', age: 25 } });
+        f.el.dispatchEvent({ type: 'submit', preventDefault() {} });
+        assert.equal(submitted.length, 1);
+        assert.equal(submitted[0].email, 'a@b.com');
+        assert.equal(submitted[0].age, 25);
+        assert.equal(submitted[0].rating, 5);
+
+        // Server error injection via setErrors()
+        f.setErrors({ errors: { email: 'Already taken' } });
+        assert.equal(f.el.querySelectorAll('.mw-form-error')[0].textContent, 'Already taken');
+        f.clearErrors();
+        assert.equal(f.el.querySelectorAll('.mw-form-error')[0].textContent, '');
+
+        // setDisabled toggles form controls while preserving per-field disabled: true
+        const inputs = f.el.querySelectorAll('input.mw-form-input');
+        f.setDisabled({ disabled: true });
+        assert.equal(inputs[0].hasAttribute('disabled'), true);
+        assert.equal(inputs[2].hasAttribute('disabled'), true);
+        f.setDisabled({ disabled: false });
+        assert.equal(inputs[0].hasAttribute('disabled'), false);
+        assert.equal(inputs[2].hasAttribute('disabled'), true);
+
+        f.destroy();
     });
 });

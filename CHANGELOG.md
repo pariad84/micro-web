@@ -2,6 +2,13 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.3.0] - 2026-12-06
+
+- **Optional Table Form Plugin (`plugins/mw.form.js` — 4.6 KB gzip / 4.0 KB brotli)**:
+  - **`mw.form({ target?, cols?, fields, values?, submitText?, resetText?, onSubmit?, onReset?, onChange? })`**: Declarative `<th>`/`<td>` table-layout form with exact `cols`/`colspan` row packing (responsive on narrow screens), optional initial `values` + lazy `set({ values })`, `reset()` / `clear()`, dirty tracking (`isDirty()`), built-in & custom validation (`validate()`, `setErrors()`, `clearErrors()`), `setDisabled()`, shared `--mw-ui-*` CSS-variable theming (`injectStyles: false` opt-out), `micro-web/form` subpath export, and browser auto-registration.
+- **Examples**:
+  - Added `examples/form.html` (Core + `mw.form` + `mw.grid` + `mw.ui` table-form registration & edit workflow with live dirty badge and Dark/Light theming).
+
 ## [1.2.1] - 2026-12-06
 
 - **Core (`mw.js`)**:

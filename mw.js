@@ -1,12 +1,12 @@
 /**
- * mw.js v1.2.1 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI core
+ * mw.js v1.3.0 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI core
  * 4 core modules: mw.element, mw.component, mw.event, mw.data + mw.use()
  */
 
 (function(global) {
     'use strict';
 
-    const VERSION = '1.2.1';
+    const VERSION = '1.3.0';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     if (!isCommonJS && global.mw && global.mw.version) {

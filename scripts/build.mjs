@@ -13,7 +13,8 @@ const targets = [
     { src: 'plugins/mw.store.js', out: 'plugins/mw.store.min.js' },
     { src: 'plugins/mw.router.js', out: 'plugins/mw.router.min.js' },
     { src: 'plugins/mw.ui.js', out: 'plugins/mw.ui.min.js' },
-    { src: 'plugins/mw.grid.js', out: 'plugins/mw.grid.min.js' }
+    { src: 'plugins/mw.grid.js', out: 'plugins/mw.grid.min.js' },
+    { src: 'plugins/mw.form.js', out: 'plugins/mw.form.min.js' }
 ];
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(2)} KB (${bytes} B)`;
