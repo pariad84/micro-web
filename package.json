@@ -1,6 +1,6 @@
 {
   "name": "micro-web",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Ultra-simple, zero-dependency Vanilla JS UI core (mw.element, mw.component, mw.event, mw.data) with optional mw.store, mw.router, mw.ui & mw.grid plugins",
   "author": "pariad84",
   "license": "MIT",

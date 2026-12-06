@@ -1,4 +1,4 @@
-# micro-web (`mw.js` v1.2.0)
+# micro-web (`mw.js` v1.2.1)
 
 빌드 도구도, 의존성도, 복잡한 규칙도 없는 **초심플 Vanilla JS UI 코어** (**4.8 KB min+gzip** / **4.3 KB brotli**)와 **선택형 플러그인**(`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**)입니다.  
 **모든 메소드가 100% 단일 오브젝트 인자**를 받아 인자 순서를 외울 필요가 없습니다.
@@ -7,7 +7,7 @@
 
 | 번들 | 역할 | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
+| `mw.min.js` | 코어 (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | 선택 플러그인 (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | 선택 플러그인 (`mw.router` SPA 라우터) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 | `plugins/mw.ui.min.js` | 선택 플러그인 (`mw.ui` 5종 위젯 + CSS 변수) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
@@ -159,7 +159,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## 한눈에 보는 API 치트시트
 
-### 코어 — `mw.js` (13개)
+### 코어 — `mw.js` (14개)
 
 | 모듈 | 메소드 | 목적 |
 | --- | --- | --- |
@@ -169,6 +169,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | | `render({ target, items, create, key?, empty? })` | 배열 렌더링 (`create(item, i)`가 `Node` 또는 키 재사용용 `{ el, update(item, i) }` 반환) |
 | | `clear({ target })` | 자식 DOM 제거 + 연결된 리스너·위임·`owner` 구독 자동 해제 |
 | | `destroy({ target })` | `target`과 하위 트리 리스너 정리 후 부모 DOM에서 제거 |
+| | `onDestroy({ target, handler })` | `target`(또는 조상)이 `clear`/`destroy`될 때 실행될 커스텀 정리 훅 등록 (`off()` 반환) |
 | `mw.event` | `on({ name, handler, owner? })` | 이벤트 구독 (`'store:*'`, `'*'` 와일드카드, `owner` 파괴 시 자동 해제, `off()` 반환) |
 | | `off({ name, handler? })` | 특정 핸들러 또는 해당 이름의 전체 리스너 해제 |
 | | `emit({ name, payload? })` | 일치하는 리스너들을 등록 순서대로 실행 |
@@ -245,7 +246,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 - `style`: `{ width: '120px', 'font-size': '14px', opacity: 0.8, '--accent': 'blue' }` (임의 단위 변환 없이 CSS 값 그대로 적용)
 - `text` / `children`: `textContent` 문자열 또는 단일/배열 자식 노드
 - `onClick`, `onInput`, `onKeyDown` 등 이벤트 핸들러 (표준 DOM 이벤트에 맞춰 소문자 변환, 예: `onKeyDown` → `keydown`. `{ handler, options }` 지원, `render` 시 `null`로 개별 해제. 대소문자 구분 커스텀 이벤트는 `delegate`나 `addEventListener` 사용)
-- `delegate`: `{ 'click button.del': (e, matched) => ... }`
+- `delegate`: `{ 'click button.del': (e, matched) => ... }` (`render` 시 `null`로 해제)
 - DOM 프로퍼티 (`checked`, `selected`, `multiple`, `indeterminate`, `value`) 및 `ref: (el) => ...`
 - 그 외 모든 키(`id`, `name`, `type`, `data-*`, `aria-*`, `disabled` 등)는 HTML/SVG 속성으로 직접 적용
 

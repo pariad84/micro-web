@@ -1,5 +1,5 @@
 /**
- * mw.grid.js v1.2.0 — Optional zero-dependency data grid plugin for micro-web
+ * mw.grid.js v1.2.1 — Optional zero-dependency data grid plugin for micro-web
  * Declarative columns, natural sorting, search/filter, keyed row reuse,
  * indeterminate multi-selection, pagination, CSV export, and CSS-variable theming.
  * Browser: load after mw.js / mw.min.js to auto-register mw.grid

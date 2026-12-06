@@ -1,4 +1,4 @@
-# micro-web (`mw.js` v1.2.0)
+# micro-web (`mw.js` v1.2.1)
 
 An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / **4.3 KB brotli**) with **optional plugins** (`mw.store` **2.4 KB**, `mw.router` **3.2 KB**, `mw.ui` **4.7 KB**, `mw.grid` **4.3 KB**) — **100% single-object arguments**, no build step, no virtual DOM, no ceremony.
 
@@ -6,7 +6,7 @@ An **ultra-simple, zero-dependency Vanilla JS UI core** (**4.8 KB min+gzip** / *
 
 | Bundle | Role | Raw | Min | **gzip** | **brotli** |
 |---|---|---:|---:|---:|---:|
-| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 34.2 KB | 12.8 KB | **4.8 KB** | **4.3 KB** |
+| `mw.min.js` | Core (`element`, `component`, `event`, `data`, `use`) | 35.1 KB | 13.2 KB | **4.9 KB** | **4.4 KB** |
 | `plugins/mw.store.min.js` | Optional plugin (`mw.store` CRUD) | 14.3 KB | 5.9 KB | **2.4 KB** | **2.1 KB** |
 | `plugins/mw.router.min.js` | Optional plugin (`mw.router` SPA router) | 23.2 KB | 8.6 KB | **3.2 KB** | **2.9 KB** |
 | `plugins/mw.ui.min.js` | Optional plugin (`mw.ui` 5 widgets + CSS vars) | 30.8 KB | 15.0 KB | **4.7 KB** | **4.2 KB** |
@@ -158,7 +158,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 
 ## API Cheat Sheet
 
-### Core — `mw.js` (13 methods)
+### Core — `mw.js` (14 methods)
 
 | Module | Method | Purpose |
 | --- | --- | --- |
@@ -168,6 +168,7 @@ mw.use({ plugin: loggerPlugin, options: { tag: '[app]' } });
 | | `render({ target, items, create, key?, empty? })` | Render list; `create(item, i)` returns `Node` or `{ el, update(item, i) }` for keyed reuse |
 | | `clear({ target })` | Remove all children and auto-clean listeners, delegates, and `owner` subscriptions |
 | | `destroy({ target })` | Clean up `target` subtree and remove `target` from its parent |
+| | `onDestroy({ target, handler })` | Register a custom cleanup hook invoked when `target` (or an ancestor) is cleared/destroyed; returns `off()` |
 | `mw.event` | `on({ name, handler, owner? })` | Subscribe (`'store:*'`, `'*'` wildcards; auto-unsubscribes when `owner` is destroyed; returns `off()`) |
 | | `off({ name, handler? })` | Unsubscribe one handler or all listeners for `name` |
 | | `emit({ name, payload? })` | Notify matching listeners in registration order |
@@ -244,7 +245,7 @@ Pass all attributes, DOM properties, children, and listeners directly at top lev
 - `style`: `{ width: '120px', 'font-size': '14px', opacity: 0.8, '--accent': 'blue' }` (passed straight to CSS with no implicit unit guessing)
 - `text` / `children`: `textContent` string or single/array child nodes
 - `onClick`, `onInput`, `onKeyDown`, ...: Event listeners (lowercased to standard DOM event names, e.g. `onKeyDown` → `keydown`; supports `{ handler, options }`, pass `null` on `render` to remove; for case-sensitive custom events use `delegate` or `addEventListener`)
-- `delegate`: `{ 'click button.del': (e, matched) => ... }`
+- `delegate`: `{ 'click button.del': (e, matched) => ... }` (pass `null` on `render` to remove)
 - DOM properties (`checked`, `selected`, `multiple`, `indeterminate`, `value`) and `ref: (el) => ...`
 - Any other key (`id`, `name`, `type`, `data-*`, `aria-*`, `disabled`, etc.) is applied as an attribute
 

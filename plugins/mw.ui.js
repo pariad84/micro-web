@@ -1,5 +1,5 @@
 /**
- * mw.ui.js v1.2.0 — Optional zero-dependency UI primitives plugin for micro-web
+ * mw.ui.js v1.2.1 — Optional zero-dependency UI primitives plugin for micro-web
  * 5 core widgets: modal, confirm, toast, tabs, dropdown + configure()
  * Auto-injects minimal CSS-variable styles (opt-out with injectStyles: false).
  * Browser: load after mw.js / mw.min.js to auto-register mw.ui
@@ -93,6 +93,7 @@
         const h = mw.element.h;
         const render = mw.component.render;
         const destroy = mw.component.destroy;
+        const onDestroy = mw.component.onDestroy;
 
         let config = {
             injectStyles: pluginOptions && pluginOptions.injectStyles !== undefined ? Boolean(pluginOptions.injectStyles) : true,
@@ -223,6 +224,7 @@
                     ]
                 });
 
+                onDestroy({ target: toastEl, handler: close });
                 host.appendChild(toastEl);
                 if (duration > 0) {
                     timer = setTimeout(close, duration);
@@ -247,7 +249,6 @@
                 const stackEntry = { close: null };
 
                 function onKeyDown(e) {
-                    if (!backdrop.parentNode) { close(); return; }
                     if (!closeOnEsc || !e || e.key !== 'Escape') return;
                     if (modalStack[modalStack.length - 1] !== stackEntry) return;
                     e.preventDefault();
@@ -324,6 +325,7 @@
                     children: dialogEl
                 });
 
+                onDestroy({ target: backdrop, handler: close });
                 modalStack.push(stackEntry);
                 lockBodyScroll();
                 document.body.appendChild(backdrop);
@@ -582,14 +584,12 @@
 
                 function onDocClick(e) {
                     if (!opened) return;
-                    if (!rootEl.parentNode) { close(); return; }
                     if (e && e.target && rootEl.contains(e.target)) return;
                     close();
                 }
 
                 function onDocKeyDown(e) {
                     if (!opened || !e) return;
-                    if (!rootEl.parentNode) { close(); return; }
                     if (e.key === 'Escape') {
                         e.preventDefault();
                         close();
@@ -652,14 +652,23 @@
                     else open();
                 }
 
+                function onTriggerClick(e) {
+                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                    toggle();
+                }
+
                 render({
                     target: triggerEl,
                     'aria-haspopup': 'menu',
                     'aria-expanded': 'false',
-                    'aria-controls': menuId,
-                    onClick: function(e) {
-                        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                        toggle();
+                    'aria-controls': menuId
+                });
+                triggerEl.addEventListener('click', onTriggerClick);
+                onDestroy({
+                    target: rootEl,
+                    handler: function() {
+                        close();
+                        triggerEl.removeEventListener('click', onTriggerClick);
                     }
                 });
 

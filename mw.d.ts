@@ -32,7 +32,7 @@ export interface ElementProps {
     text?: string | number | boolean | null;
     value?: string | number | null;
     children?: ElementChild;
-    delegate?: Record<string, DelegateHandlerSpec | null | false | undefined>;
+    delegate?: Record<string, DelegateHandlerSpec | null | false | undefined> | null | false;
     ref?: (el: HTMLElement | SVGElement) => void;
     checked?: boolean;
     selected?: boolean;
@@ -84,6 +84,7 @@ export interface MwComponentModule {
     render<T extends Node>(spec: RenderPatchSpec<T>): T;
     clear(spec: TargetSpec): void;
     destroy(spec: TargetSpec): void;
+    onDestroy(spec: { target: Node; handler: (el: Node) => void }): () => void;
 }
 
 export interface EventOnSpec<T = unknown> {

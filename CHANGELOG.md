@@ -2,6 +2,14 @@
 
 All notable changes to `micro-web` are documented in this file.
 
+## [1.2.1] - 2026-12-06
+
+- **Core (`mw.js`)**:
+  - Added **`mw.component.onDestroy({ target, handler })`** to attach custom cleanup hooks (timers, global DOM listeners, third-party widget teardown) to any managed DOM node; fires automatically on `clear()` / `destroy()` and returns an `off()` detach function.
+  - Fixed **`render({ target, delegate: null })`** to cleanly remove existing delegated listeners, matching `onClick: null` patch semantics.
+- **`plugins/mw.ui.js`**:
+  - Refactored `toast`, `modal`, and `dropdown` to use `mw.component.onDestroy` for automatic cleanup on ancestor `clear()`/`destroy()`, and preserved existing `onClick` handlers on custom `dropdown({ trigger })` DOM elements.
+
 ## [1.2.0] - 2026-12-05
 
 - **Optional Data Grid Plugin (`plugins/mw.grid.js` — 4.3 KB gzip / 3.8 KB brotli)**:

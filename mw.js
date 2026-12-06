@@ -1,12 +1,12 @@
 /**
- * mw.js v1.2.0 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI core
+ * mw.js v1.2.1 (Micro Web) — Ultra-simple, zero-dependency Vanilla JS UI core
  * 4 core modules: mw.element, mw.component, mw.event, mw.data + mw.use()
  */
 
 (function(global) {
     'use strict';
 
-    const VERSION = '1.2.0';
+    const VERSION = '1.2.1';
     const isCommonJS = typeof module !== 'undefined' && module.exports;
 
     if (!isCommonJS && global.mw && global.mw.version) {
@@ -399,26 +399,28 @@
 
         function applyDelegates(el, map, isUpdate) {
             const valid = [];
-            for (const [key, spec] of Object.entries(map)) {
-                const parsed = DELEGATE_KEY_RE.exec(key);
-                if (!parsed) continue;
-                const handler = typeof spec === 'function' ? spec : spec && spec.handler;
-                const options = typeof spec === 'function' ? undefined : spec && spec.options;
-                if (typeof handler !== 'function') continue;
-                const selector = parsed[2].trim();
-                const listener = function(e) {
-                    const origin = e && e.target;
-                    const start = origin && typeof origin.closest === 'function'
-                        ? origin
-                        : (origin && origin.parentNode && typeof origin.parentNode.closest === 'function'
-                            ? origin.parentNode : null);
-                    if (!start) return;
-                    const matched = start.closest(selector);
-                    if (matched && (matched === el || (typeof el.contains === 'function' && el.contains(matched)))) {
-                        handler.call(matched, e, matched);
-                    }
-                };
-                valid.push([parsed[1], listener, options]);
+            if (isPlainObject(map)) {
+                for (const [key, spec] of Object.entries(map)) {
+                    const parsed = DELEGATE_KEY_RE.exec(key);
+                    if (!parsed) continue;
+                    const handler = typeof spec === 'function' ? spec : spec && spec.handler;
+                    const options = typeof spec === 'function' ? undefined : spec && spec.options;
+                    if (typeof handler !== 'function') continue;
+                    const selector = parsed[2].trim();
+                    const listener = function(e) {
+                        const origin = e && e.target;
+                        const start = origin && typeof origin.closest === 'function'
+                            ? origin
+                            : (origin && origin.parentNode && typeof origin.parentNode.closest === 'function'
+                                ? origin.parentNode : null);
+                        if (!start) return;
+                        const matched = start.closest(selector);
+                        if (matched && (matched === el || (typeof el.contains === 'function' && el.contains(matched)))) {
+                            handler.call(matched, e, matched);
+                        }
+                    };
+                    valid.push([parsed[1], listener, options]);
+                }
             }
 
             if (isUpdate) {
@@ -503,7 +505,7 @@
             if (eventEntries.length > 0) {
                 applyEventEntries(el, eventEntries);
             }
-            if (props.delegate) {
+            if (hasOwn.call(props, 'delegate') && props.delegate !== undefined) {
                 applyDelegates(el, props.delegate, isUpdate);
             }
             if (typeof props.ref === 'function') {
@@ -676,6 +678,23 @@
                 if (!target) return;
                 cleanupSubtree(target);
                 if (target.parentNode) target.parentNode.removeChild(target);
+            },
+
+            onDestroy: function(opt) {
+                const target = opt && opt.target;
+                const handler = opt && opt.handler;
+                if (!isDomNode(target)) {
+                    throw new Error('mw.component.onDestroy needs a DOM "target"');
+                }
+                if (typeof handler !== 'function') {
+                    throw new Error('mw.component.onDestroy needs a "handler" function');
+                }
+                const meta = ensureMeta(target);
+                meta.cleanups.push(handler);
+                return function() {
+                    const idx = meta.cleanups.indexOf(handler);
+                    if (idx !== -1) meta.cleanups.splice(idx, 1);
+                };
             }
         };
 

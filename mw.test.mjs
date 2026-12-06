@@ -221,14 +221,14 @@ const { default: gridPlugin } = await import('./plugins/mw.grid.mjs');
 // Test Suites
 // =========================================================================
 
-describe('mw.js v1.2.0 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
-    it('exports v1.2.0 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
-        assert.equal(version, '1.2.0');
-        assert.equal(mw.version, '1.2.0');
+describe('mw.js v1.2.1 — Clean 4-Module Core, Plugin Hook & Instance Isolation', () => {
+    it('exports v1.2.1 core with 4 DOM modules, use(), and zero global pollution in ESM', () => {
+        assert.equal(version, '1.2.1');
+        assert.equal(mw.version, '1.2.1');
         assert.equal(globalThis.mw, undefined);
         assert.equal(mw.store, undefined);
         assert.deepEqual(Object.keys(element).sort(), ['h', 'svg']);
-        assert.deepEqual(Object.keys(component).sort(), ['clear', 'destroy', 'render']);
+        assert.deepEqual(Object.keys(component).sort(), ['clear', 'destroy', 'onDestroy', 'render']);
         assert.deepEqual(Object.keys(event).sort(), ['emit', 'off', 'on']);
         assert.deepEqual(Object.keys(data).sort(), ['get', 'reset', 'set']);
         assert.equal(typeof use, 'function');
@@ -390,10 +390,20 @@ describe('mw.element — Single-object spec, SVG, security, events, and delegati
         list.dispatchEvent({ type: 'click', target: outerBtn });
         assert.deepEqual(hits, [delBtn]);
 
+        // Clearing delegate via render({ target, delegate: null }) removes delegated listeners
+        component.render({ target: list, delegate: null });
+        list.dispatchEvent({ type: 'click', target: delBtn });
+        assert.equal(hits.length, 1);
+
+        // Re-attach and verify destroy cleans up
+        component.render({ target: list, delegate: { 'click button.del': (_e, matched) => hits.push(matched) } });
+        list.dispatchEvent({ type: 'click', target: delBtn });
+        assert.equal(hits.length, 2);
+
         component.destroy({ target: list });
         assert.equal(list.hasAttribute('data-mw-managed'), false);
         list.dispatchEvent({ type: 'click', target: delBtn });
-        assert.equal(hits.length, 1);
+        assert.equal(hits.length, 2);
     });
 });
 
@@ -437,6 +447,17 @@ describe('mw.component — Unified render(), clear(), destroy(), and keyed recon
 
         component.render({ target: host, children: null });
         assert.equal(host.childNodes.length, 0);
+
+        // onDestroy fires on ancestor clear() and supports early detach via returned off()
+        const destroyedLog = [];
+        const childA = h({ tag: 'div', text: 'A' });
+        const childB = h({ tag: 'div', text: 'B' });
+        component.onDestroy({ target: childA, handler: () => destroyedLog.push('A') });
+        const offB = component.onDestroy({ target: childB, handler: () => destroyedLog.push('B') });
+        offB();
+        component.render({ target: host, children: [childA, childB] });
+        component.clear({ target: host });
+        assert.deepEqual(destroyedLog, ['A']);
     });
 
     it('renders component lists (unkeyed & keyed { el, update } with minimal DOM moves + empty state)', () => {
@@ -1131,6 +1152,18 @@ describe('mw.ui (plugin) — Styles, toast, modal, confirm, tabs, and dropdown',
         items[1].dispatchEvent({ type: 'click' });
         assert.deepEqual(picked, ['del']);
         assert.equal(d1.isOpen(), false);
+
+        // Custom trigger preserves existing onClick AND ancestor clear() auto-closes open dropdown via onDestroy
+        let customClicks = 0;
+        const customBtn = app.element.h({ tag: 'button', text: 'Custom', onClick: () => customClicks++ });
+        const wrap = app.element.h({ tag: 'div' });
+        document.body.appendChild(wrap);
+        const d3 = app.ui.dropdown({ target: wrap, trigger: customBtn, items: [{ id: 'x', label: 'X' }] });
+        customBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+        assert.equal(customClicks, 1);
+        assert.equal(d3.isOpen(), true);
+        app.component.clear({ target: wrap });
+        assert.equal(d3.isOpen(), false);
 
         tabs.destroy();
         d1.destroy();
